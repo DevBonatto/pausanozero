@@ -5,7 +5,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const WIN = [60, 50, 40, 30, 22, 15], SEC = PAU_SECRETAS.ban, ALL = PAU_EPS.concat([SEC]);
 const E = id => ALL.find(e => e.id === id);
-const ST = {user: null, me: null, day: null, cat: {}, firsts: {}, other: null, view: 'hoje', feedTab: 'feed', invF: 'todas'};
+const ST = {user: null, me: null, day: null, cat: {}, firsts: {}, other: null, view: 'hoje', feedTab: 'seg', invF: 'todas'};
 const VIEWS = {hoje: 'vHoje', albuns: 'vAlbuns', comunidade: 'vComu', perfil: 'vPerfil'};
 
 // ---------------------------------------------------------------- as cartas: datas e cópias vêm do servidor
@@ -29,6 +29,11 @@ const thumb = e => 'cards/' + e.id + '.webp';
 const gem = C => { const [nm, c, c2] = PAU_CATS[C - 1]; return '<i class="gem" style="background:linear-gradient(135deg,#fff,' + c + ' 30%,' + c2 + ')"></i>'; };
 const tile = (e, o={}) => '<span class="tile' + (o.lock ? ' lock' : '') + (o.holo ? ' h' : '') + '"><img loading="lazy" decoding="async" src="' + thumb(e) + '" alt="' + (o.lock ? 'Carta ainda não conquistada' : 'Carta ' + esc(e.conq)) + '">' + (o.lock ? '<em>?</em>' : '') + '</span>';
 const avURL = p => pnzAvatarURL(p && p.avatar, p && p.username, p && p.level !== undefined ? p.level : pnzLevel((p && p.xp) || 0));
+// selo de verificado (o criador do jogo)
+const isCri = p => !!(p && (p.badge === 'criador' || (p.avatar && p.avatar.x === 'criador')));
+const VB_PTS = Array.from({length: 32}, (_, i) => { const a = -Math.PI/2 + i*Math.PI/16, r = i % 2 ? 9.6 : 11.6; return (12 + r*Math.cos(a)).toFixed(2) + ',' + (12 + r*Math.sin(a)).toFixed(2); }).join(' ');
+const vb = p => isCri(p) ? '<svg class="vb" viewBox="0 0 24 24" role="img" aria-label="verificado"><polygon points="' + VB_PTS + '" fill="#FFD21E" stroke="#07040F" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.4 12.4l3.1 3.1 6.1-6.6" fill="none" stroke="#07040F" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '';
+const profileURL = u => location.origin + '/' + encodeURIComponent(u);
 const hh = d => String(d.getHours()).padStart(2, '0') + 'h' + (d.getMinutes() ? String(d.getMinutes()).padStart(2, '0') : '');
 function when(t){ const d = new Date(t), n = new Date(), tm = new Date(n); tm.setDate(n.getDate() + 1); const same = (a, b) => a.toDateString() === b.toDateString();
   return same(d, n) ? 'hoje às ' + hh(d) : same(d, tm) ? 'amanhã às ' + hh(d) : String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' às ' + hh(d); }
@@ -37,6 +42,22 @@ function ago(t){ const s = (Date.now() - Date.parse(t))/1000; if (s < 60) return
 function left(t){ const m = Math.max(0, Math.round((t - Date.now())/60000)); return m >= 60 ? Math.floor(m/60) + 'h' + String(m % 60).padStart(2, '0') : m + ' min'; }
 function toast(s, ms=2600){ const t = $('#toast'); t.textContent = s; t.hidden = false; clearTimeout(toast.k); toast.k = setTimeout(() => t.hidden = true, ms); }
 const soundOn = () => { try { return localStorage.getItem('pnz-som') !== '0'; } catch(e){ return true; } };
+// ---------------------------------------------------------------- som: o navegador só libera áudio depois de um toque. Um contexto só, destravado no
+// primeiro toque e reaproveitado; no iPhone, o áudio vai pro canal de "mídia" pra tocar mesmo com a chave do silencioso ligada.
+const SND = {ctx: null, el: null};
+function sndCtx(){ try { if (!SND.ctx){ const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; SND.ctx = new AC(); }
+  if (SND.ctx.state !== 'running') SND.ctx.resume().catch(() => {}); return SND.ctx; } catch(e){ return null; } }
+function sndSilentWav(){ const n = 4000, b = new Uint8Array(44 + n), v = new DataView(b.buffer), w = (o, t) => [...t].forEach((c, i) => b[o + i] = c.charCodeAt(0));
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true);
+  v.setUint16(32, 1, true); v.setUint16(34, 8, true); w(36, 'data'); v.setUint32(40, n, true); b.fill(128, 44); let s = ''; b.forEach(x => s += String.fromCharCode(x)); return 'data:audio/wav;base64,' + btoa(s); }
+// chamado dentro de um toque: liga o contexto e (durante o desafio) um áudio mudo em loop que tira o iPhone do modo silencioso pro jogo
+function sndUnlock(media){ if (!soundOn()) return; sndCtx();
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch(e){}
+  if (media){ try { if (!SND.el){ SND.el = new Audio(sndSilentWav()); SND.el.loop = true; SND.el.setAttribute('playsinline', ''); } SND.el.play().catch(() => {}); } catch(e){} } }
+function sndMediaOff(){ try { if (SND.el) SND.el.pause(); } catch(e){} }
+['pointerdown', 'touchend', 'keydown'].forEach(t => document.addEventListener(t, () => sndUnlock(false), {capture: true, passive: true}));
+const rigNew = () => { const c = soundOn() ? sndCtx() : null; return c ? pauRig(c) : null; };
+function rigEnd(R){ if (!R) return; R.list.forEach(n => { try { n.stop(); } catch(e){} }); R.list = []; try { R.master.disconnect(); } catch(e){} }
 
 // ---------------------------------------------------------------- dados
 async function loadCatalog(){ const c = await API.catalog(); ST.cat = {}; c.cards.forEach(r => { ST.cat[r.id] = r; const e = E(r.id); if (e) e.tiragem = r.tiragem; }); ST.firsts = c.firsts || {}; }
@@ -82,7 +103,7 @@ function renderHoje(){ const d = todayCard(), nx = nextCard(), hc = $('#hCard'),
     (d.relampago && endAt(d) ? '<span class="chip zap">⚡ some em ' + left(endAt(d)) + '</span>' : d.tipo === 'evento' && endAt(d) ? '<span class="chip zap">🎄 até ' + dm(endAt(d) - 1) + '</span>' : d.tipo === 'especial' ? '<span class="chip zap">✨ especial</span>' : '');
   const trq = pauTimes(d).D.tricks; if (trq.length) $('#hChips').innerHTML += '<span class="chip">⚠️ ' + trq.map(pauTitleCase).join(' + ') + '</span>';
   const n = triesLeft();
-  if (!ST.user){ b.disabled = false; b.textContent = 'CRIAR CONTA PRA JOGAR'; b.onclick = () => go('#criar'); $('#hSub').textContent = 'É grátis. Você ganha 3 tentativas por dia, e o seu nome vai impresso na carta.'; }
+  if (!ST.user){ b.disabled = false; b.textContent = 'TESTAR O DESAFIO'; b.onclick = () => openGame(d); $('#hSub').innerHTML = 'Teste grátis, sem conta. Pra pegar a carta de verdade, <a href="#criar">crie sua conta</a>: são 3 tentativas por dia e o seu nome vai impresso na carta.'; }
   else if (!lc && !mine){ b.disabled = true; b.textContent = 'ESGOTADA'; $('#hSub').textContent = 'Todas as ' + tir(d) + ' cópias já têm dono. Fica de olho na próxima.'; }
   else if (mine && mine.copy_no === 0){ b.disabled = true; b.textContent = 'CÓPIA DO CRIADOR'; $('#hSub').textContent = 'Essa é sua: cópia do criador, holográfica, 0 ms. Fora da tiragem: as ' + tir(d) + ' cópias ficam pros jogadores.'; }
   else if (!n){ b.disabled = true; b.textContent = 'VOLTE AMANHÃ'; $('#hSub').textContent = 'Suas tentativas de hoje acabaram. Amanhã tem mais 3.'; }
@@ -136,19 +157,30 @@ document.addEventListener('keydown', ev => { if ($('#binder').hidden || !$('#vie
 
 // ---------------------------------------------------------------- COMUNIDADE: o que está acontecendo, o ranking e a busca
 let CACHE = {};
-async function renderComu(){ const L = $('#cList'); $('#cFeed').setAttribute('aria-selected', ST.feedTab === 'feed'); $('#cRank').setAttribute('aria-selected', ST.feedTab === 'rank');
-  const key = ST.feedTab, fresh = CACHE[key] && Date.now() - CACHE[key].t < 30000;
+const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z" fill="currentColor"/></svg>';
+function feedItem(r){ const e = E(r.card_id); if (!e) return ''; const first = r.copy_no === 1;
+  return '<div class="item' + (first ? ' first' : '') + '"><a class="ilink" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, 99) + '"><span class="tx"><b>@' + esc(r.username) + '</b>' + vb(r) + ' ' +
+    (first ? '<b style="color:var(--yellow)">descobriu</b>' : 'pegou a cópia ' + pauNum(r.copy_no) + ' de') + ' <b>' + esc(pauTitleCase(e.conq)) + '</b>' + (r.holo ? ' <i class="holo">HOLO</i>' : '') +
+    '<small>' + gem(e.cat) + PAU_CNM[e.cat - 1] + (r.best_ms != null ? ' · ' + r.best_ms + ' ms' : '') + ' · ' + ago(r.created_at) + '</small></span></a><span class="th">' + tile(e, {holo: r.holo}) + '</span>' +
+    (r.copy_id != null ? '<button class="like" data-id="' + r.copy_id + '" aria-pressed="' + !!r.liked + '" aria-label="Curtir">' + HEART + '<span>' + (r.likes || 0) + '</span></button>' : '') + '</div>'; }
+async function renderComu(){ const L = $('#cList'); [['#cSeg', 'seg'], ['#cFeed', 'feed'], ['#cRank', 'rank']].forEach(([id, k]) => $(id).setAttribute('aria-selected', ST.feedTab === k));
+  const key = ST.feedTab + (ST.user ? ':' + ST.user.username : ''), tab = ST.feedTab;
+  if (tab === 'seg' && !ST.user){ L.innerHTML = '<p class="empty">Entre na sua conta pra seguir jogadores e ver aqui as cartas que os seus amigos pegam.<br><br><a class="btn sm" href="#criar">Criar conta</a> <a class="btn sm" href="#entrar">Entrar</a></p>'; return; }
+  const fresh = CACHE[key] && Date.now() - CACHE[key].t < 30000;
   if (!fresh) L.innerHTML = '<p class="empty"><span class="spin"></span></p>';
-  try { const rows = fresh ? CACHE[key].rows : (key === 'feed' ? await API.feed() : await API.ranking()); CACHE[key] = {t: fresh ? CACHE[key].t : Date.now(), rows}; if (ST.feedTab !== key) return;
-    if (!rows.length){ L.innerHTML = '<p class="empty">' + (key === 'feed' ? 'Ninguém pegou carta ainda. Seja o primeiro e o seu nome fica como "descoberta por".' : 'O ranking começa quando a primeira carta sair.') + '</p>'; return; }
-    L.innerHTML = key === 'feed' ? rows.map(r => { const e = E(r.card_id); if (!e) return ''; const first = r.copy_no === 1;
-      return '<a class="item' + (first ? ' first' : '') + '" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, 99) + '"><span class="tx"><b>@' + esc(r.username) + '</b> ' + (first ? '<b style="color:var(--yellow)">descobriu</b>' : 'pegou a cópia ' + pauNum(r.copy_no) + ' de') + ' <b>' + esc(pauTitleCase(e.conq)) + '</b>' + (r.holo ? ' <i class="holo">HOLO</i>' : '') +
-        '<small>' + gem(e.cat) + PAU_CNM[e.cat - 1] + ' · ' + ago(r.created_at) + '</small></span><span class="th">' + tile(e, {holo: r.holo}) + '</span></a>'; }).join('')
-      : rows.map((r, i) => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><span class="pos' + (i < 3 ? ' p' + (i + 1) : '') + '">' + (i + 1) + '</span><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx"><b>@' + esc(r.username) + '</b> <span class="lvl">NÍV ' + r.level + '</span><small>' + r.cards + (r.cards === 1 ? ' carta' : ' cartas') + (r.holos ? ' · ' + r.holos + ' holo' : '') + '</small></span><span class="num">' + r.xp + '<small>XP</small></span></a>').join('');
+  try { const rows = fresh ? CACHE[key].rows : (tab === 'rank' ? await API.ranking() : await API.feed(tab === 'seg' ? 'seguindo' : 'todos')); CACHE[key] = {t: fresh ? CACHE[key].t : Date.now(), rows}; if (ST.feedTab !== tab) return;
+    if (!rows.length){ L.innerHTML = '<p class="empty">' + (tab === 'seg' ? 'Nada por aqui ainda. Siga jogadores (procure pelo nome acima ou veja a aba Todos) e as cartas que eles pegarem aparecem aqui.' : tab === 'feed' ? 'Ninguém pegou carta ainda. Seja o primeiro e o seu nome fica como "descoberta por".' : 'O ranking começa quando a primeira carta sair.') + '</p>'; return; }
+    L.innerHTML = tab !== 'rank' ? rows.map(feedItem).join('')
+      : rows.map((r, i) => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><span class="pos' + (i < 3 ? ' p' + (i + 1) : '') + '">' + (i + 1) + '</span><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx"><b>@' + esc(r.username) + '</b>' + vb(r) + ' <span class="lvl">NÍV ' + r.level + '</span><small>' + r.cards + (r.cards === 1 ? ' carta' : ' cartas') + (r.holos ? ' · ' + r.holos + ' holo' : '') + '</small></span><span class="num">' + r.xp + '<small>XP</small></span></a>').join('');
   } catch(e){ L.innerHTML = '<p class="empty">' + PNZ_ERR.rede + '</p>'; } }
-$('#cFeed').onclick = () => { ST.feedTab = 'feed'; renderComu(); }; $('#cRank').onclick = () => { ST.feedTab = 'rank'; renderComu(); };
+// curtir (o coração do feed)
+$('#cList').addEventListener('click', async ev => { const b = ev.target.closest('.like'); if (!b) return; ev.preventDefault();
+  if (!ST.user){ go('#criar'); return; } b.disabled = true; const r = await API.like(+b.dataset.id); b.disabled = false;
+  if (!r || r.erro){ toast(PNZ_ERR[r && r.erro] || PNZ_ERR.rede); return; } b.setAttribute('aria-pressed', !!r.liked); b.querySelector('span').textContent = r.likes;
+  Object.values(CACHE).forEach(c => (c.rows || []).forEach(x => { if (x.copy_id === +b.dataset.id){ x.liked = r.liked; x.likes = r.likes; } })); });
+$('#cSeg').onclick = () => { ST.feedTab = 'seg'; renderComu(); }; $('#cFeed').onclick = () => { ST.feedTab = 'feed'; renderComu(); }; $('#cRank').onclick = () => { ST.feedTab = 'rank'; renderComu(); };
 $('#sForm').onsubmit = async ev => { ev.preventDefault(); const q = $('#sQ').value.trim().replace(/^@+/, '').toLowerCase(); if (q.length < 1) return; const L = $('#cList'); L.innerHTML = '<p class="empty"><span class="spin"></span></p>';
-  try { const rows = await API.search(q); L.innerHTML = rows.length ? rows.map(r => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx"><b>@' + esc(r.username) + '</b> <span class="lvl">NÍV ' + r.level + '</span></span><span class="num">' + r.xp + '<small>XP</small></span></a>').join('') : '<p class="empty">Ninguém com esse nome.</p>'; } catch(e){ L.innerHTML = '<p class="empty">' + PNZ_ERR.rede + '</p>'; } };
+  try { const rows = await API.search(q); L.innerHTML = rows.length ? rows.map(r => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx"><b>@' + esc(r.username) + '</b>' + vb(r) + ' <span class="lvl">NÍV ' + r.level + '</span></span><span class="num">' + r.xp + '<small>XP</small></span></a>').join('') : '<p class="empty">Ninguém com esse nome.</p>'; } catch(e){ L.innerHTML = '<p class="empty">' + PNZ_ERR.rede + '</p>'; } };
 
 // ---------------------------------------------------------------- PERFIL (o seu ou de outro jogador): boneco, nível, descrição, destaques, inventário
 let SHOWN = null;
@@ -158,12 +190,18 @@ async function renderPerfil(){ const own = !ST.other || (ST.user && ST.other ===
   if (!p){ $('#pBox').hidden = false; $('#pName').textContent = '…'; try { p = await API.player(own ? ST.user.username : ST.other); } catch(e){} if (!p){ $('#pBox').hidden = true; $('#pGuest').hidden = true; toast('Jogador não encontrado.'); return; } if (own) ST.me = p; }
   SHOWN = p; $('#pBox').hidden = false; $('#pOwn').hidden = !own;
   const L = p.level, x0 = pnzLevelXp(L), x1 = pnzLevelXp(L + 1);
-  $('#pAva').src = avURL(p); $('#pAva').alt = 'Boneco de @' + p.username; $('#pName').textContent = '@' + p.username;
+  $('#pAva').src = avURL(p); $('#pAva').alt = 'Boneco de @' + p.username; $('#pName').innerHTML = '@' + esc(p.username) + vb(p);
+  const fr = p.i_follow && p.follows_me;
+  $('#pSoc').innerHTML = '<button class="sc" data-k="seguidores"><b>' + (p.followers || 0) + '</b>' + (p.followers === 1 ? 'seguidor' : 'seguidores') + '</button><button class="sc" data-k="seguindo"><b>' + (p.following || 0) + '</b>seguindo</button>' +
+    (isCri(p) ? '<span class="pill">criador do jogo</span>' : '') + (!own && fr ? '<span class="pill fr">amigos</span>' : !own && p.follows_me ? '<span class="pill">segue você</span>' : '');
+  $('#pSoc').querySelectorAll('.sc').forEach(b => b.onclick = () => openFollowList(p.username, b.dataset.k));
+  const lock = !own && p.locked; $('#pMain').hidden = lock; $('#pLock').hidden = !lock;
+  if (lock) $('#pLock').innerHTML = p.privacy === 'privado' ? '<b>🔒 Perfil privado</b>As cartas de @' + esc(p.username) + ' não aparecem pra ninguém.' : '<b>🔒 Só para amigos</b>As cartas de @' + esc(p.username) + ' aparecem só pra amigos. Quando vocês dois se seguirem, aparece tudo aqui.';
   $('#pLvl').innerHTML = '<span class="lvl">NÍVEL ' + L + '</span>'; $('#pXp').textContent = p.xp + ' / ' + x1 + ' XP'; $('#pXpBar').style.width = Math.round(100*(p.xp - x0)/(x1 - x0)) + '%';
   $('#pBio').textContent = p.bio || (own ? 'Sem descrição ainda. Toque em "Editar perfil".' : 'Sem descrição.'); $('#pBio').classList.toggle('none', !p.bio);
-  const url = location.origin + location.pathname + '#u/' + p.username;
-  $('#pActs').innerHTML = (own ? '<button class="btn" id="pEdit">Editar perfil</button>' : '') + '<a class="btn" href="#album/ban' + (own ? '' : '/' + encodeURIComponent(p.username)) + '">Ver álbum</a><button class="btn" id="pShare">Compartilhar</button>';
-  if (own) $('#pEdit').onclick = openEdit;
+  const url = profileURL(p.username), fl = p.i_follow ? (fr ? 'Amigos ✓' : 'Seguindo') : p.follows_me ? 'Seguir de volta' : 'Seguir';
+  $('#pActs').innerHTML = (own ? '<button class="btn" id="pEdit">Editar perfil</button>' : '<button class="btn fol' + (p.i_follow ? ' on' : '') + '" id="pFol">' + fl + '</button>') + (lock ? '' : '<a class="btn" href="#album/ban' + (own ? '' : '/' + encodeURIComponent(p.username)) + '">Ver álbum</a>') + '<button class="btn" id="pShare">Compartilhar</button>';
+  if (own) $('#pEdit').onclick = openEdit; else $('#pFol').onclick = () => doFollow(p);
   $('#pShare').onclick = async () => { try { if (navigator.share){ await navigator.share({title: '@' + p.username + ' no Pausa no Zero', url}); return; } } catch(e){ if (e && e.name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(url); toast('Link do perfil copiado.'); } catch(e){ toast(url, 5000); } };
   const cs = p.copies, normal = cs.filter(c => E(c.card_id) && E(c.card_id).tipo !== 'secreta'), bests = normal.map(c => c.best_ms);
@@ -171,7 +209,21 @@ async function renderPerfil(){ const own = !ST.other || (ST.user && ST.other ===
   const byId = {}; cs.forEach(c => byId[c.card_id] = c); const feat = (p.featured || []).filter(id => byId[id] && E(id)).slice(0, 3);
   $('#pFeat').innerHTML = [0, 1, 2].map(i => feat[i] ? '<button class="cardbtn" data-id="' + feat[i] + '">' + tile(E(feat[i]), {holo: byId[feat[i]].holo}) + '</button>' : '<span class="ph">' + (own ? 'Escolha em<br>Editar perfil' : '—') + '</span>').join('');
   $('#pFeat').querySelectorAll('.cardbtn').forEach(b => b.onclick = () => openViewer(E(b.dataset.id), byId[b.dataset.id], p.username));
-  renderInv(); }
+  if (own) privRender(); renderInv(); }
+// seguir / deixar de seguir
+async function doFollow(p){ if (!ST.user){ go('#criar'); toast('Crie sua conta pra seguir jogadores.'); return; } const b = $('#pFol'); if (b) b.disabled = true;
+  const r = await API.follow(p.username, !p.i_follow); if (b) b.disabled = false; if (!r || r.erro){ toast(PNZ_ERR[r && r.erro] || PNZ_ERR.rede); return; }
+  toast(r.i_follow ? (r.follows_me ? 'Agora vocês são amigos!' : 'Seguindo @' + p.username + '.') : 'Você deixou de seguir @' + p.username + '.'); CACHE = {}; if (ST.me) loadMe(); renderPerfil(); }
+// lista de seguidores / seguindo
+async function openFollowList(name, kind){ $('#fTitle').textContent = kind === 'seguindo' ? 'Seguindo' : 'Seguidores'; const L = $('#fItems'); L.innerHTML = '<p class="empty"><span class="spin"></span></p>'; $('#flist').hidden = false;
+  try { const rows = await API.followList(name, kind); L.innerHTML = rows.length ? rows.map(r => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx"><b>@' + esc(r.username) + '</b>' + vb(r) + ' <span class="lvl">NÍV ' + r.level + '</span></span></a>').join('')
+    : '<p class="empty">' + (SHOWN && SHOWN.locked ? 'Essa lista é privada.' : kind === 'seguindo' ? 'Não segue ninguém ainda.' : 'Ninguém segue ainda.') + '</p>'; } catch(e){ L.innerHTML = '<p class="empty">' + PNZ_ERR.rede + '</p>'; } }
+$('#fClose').onclick = () => $('#flist').hidden = true; $('#flist').addEventListener('click', ev => { if (ev.target.id === 'flist' || ev.target.closest('a.item')) $('#flist').hidden = true; });
+// quem vê o seu perfil
+const PRIV_TX = {publico: 'Qualquer pessoa vê as suas cartas e aparece no ranking.', amigos: 'Só amigos (vocês dois se seguem) veem as suas cartas. Você sai do ranking e do feed "Todos".', privado: 'Ninguém vê as suas cartas. Você sai do ranking e dos feeds.'};
+function privRender(){ const v = (ST.me && ST.me.privacy) || 'publico'; document.querySelectorAll('#pPriv button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v)); $('#pPrivTx').textContent = PRIV_TX[v]; }
+document.querySelectorAll('#pPriv button').forEach(b => b.onclick = async () => { if (!ST.me || b.getAttribute('aria-pressed') === 'true') return; const r = await API.setPrivacy(b.dataset.v);
+  if (!r || r.erro){ toast(PNZ_ERR[r && r.erro] || PNZ_ERR.rede); return; } ST.me.privacy = r.privacy; CACHE = {}; privRender(); toast('Pronto: ' + b.textContent.toLowerCase() + '.'); });
 function renderInv(){ const p = SHOWN; if (!p) return; document.querySelectorAll('#pFilt button').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === ST.invF));
   let cs = p.copies.filter(c => E(c.card_id)); if (ST.invF === 'holo') cs = cs.filter(c => c.holo); else if (ST.invF === 'raras') cs = cs.filter(c => E(c.card_id).cat >= 3); else if (ST.invF === 'desc') cs = cs.filter(c => c.copy_no === 1);
   cs.sort((a, b) => E(b.card_id).cat - E(a.card_id).cat || E(a.card_id).num - E(b.card_id).num);
@@ -182,7 +234,7 @@ function renderInv(){ const p = SHOWN; if (!p) return; document.querySelectorAll
   $('#pInv').querySelectorAll('.cardbtn').forEach(b => b.onclick = () => openViewer(E(b.dataset.id), byId[b.dataset.id], p.username)); }
 document.querySelectorAll('#pFilt button').forEach(b => b.onclick = () => { ST.invF = b.dataset.f; renderInv(); });
 $('#pJoin').onclick = () => go('#criar'); $('#pLogin').onclick = () => go('#entrar');
-$('#pOut').onclick = async () => { await API.signOut(); ST.user = null; ST.me = null; ST.day = null; toast('Você saiu da conta.'); go('#hoje'); setTimeout(() => openAuth('entrar', true), 50); };
+$('#pOut').onclick = async () => { await API.signOut(); ST.user = null; ST.me = null; ST.day = null; toast('Você saiu da conta.'); CACHE = {}; ST.feedTab = 'feed'; go('#hoje'); };
 const sndBtn = () => { const on = soundOn(); $('#snd').setAttribute('aria-pressed', on); $('#snd').textContent = on ? 'Ligado' : 'Desligado'; };
 $('#snd').onclick = () => { try { localStorage.setItem('pnz-som', soundOn() ? '0' : '1'); } catch(e){} sndBtn(); }; sndBtn();
 
@@ -190,10 +242,11 @@ $('#snd').onclick = () => { try { localStorage.setItem('pnz-som', soundOn() ? '0
 let ED = null;
 function openEdit(){ const p = ST.me; if (!p) return; ED = {cfg: pnzAvatarAllowed(pnzAvatarCfg(p.avatar, p.username), p.level), part: 'c', feat: (p.featured || []).filter(id => p.copies.some(c => c.card_id === id)).slice(0, 3)};
   $('#eBio').value = p.bio || ''; $('#eMsg').textContent = ''; edRender(); $('#edit').hidden = false; }
-function edRender(){ const p = ST.me, L = p.level;
-  $('#eAva').src = pnzAvatarURL(ED.cfg, p.username, 99);
+function edRender(){ const p = ST.me, L = p.level, cri = isCri(p);
+  $('#eParts').hidden = cri; $('#eOpts').hidden = cri;
+  $('#eAva').src = cri ? avURL(p) : pnzAvatarURL(ED.cfg, p.username, 99);
   const nxt = PNZ_PARTS.flatMap(pt => pt.opts.map(o => [o.lv, o.nome])).filter(([lv]) => lv > L).sort((a, b) => a[0] - b[0])[0];
-  $('#eUnlock').innerHTML = 'Nível ' + L + '. ' + (nxt ? 'No nível <b>' + nxt[0] + '</b> você libera: <b>' + esc(nxt[1]) + '</b>.' : 'Você liberou todas as peças!');
+  $('#eUnlock').innerHTML = cri ? '<b>Boneco exclusivo do criador.</b> Ninguém mais tem esse.' : 'Nível ' + L + '. ' + (nxt ? 'No nível <b>' + nxt[0] + '</b> você libera: <b>' + esc(nxt[1]) + '</b>.' : 'Você liberou todas as peças!');
   $('#eParts').innerHTML = PNZ_PARTS.map(pt => '<button role="tab" data-k="' + pt.k + '" aria-selected="' + (pt.k === ED.part) + '">' + pt.nome + '</button>').join('');
   $('#eParts').querySelectorAll('button').forEach(b => b.onclick = () => { ED.part = b.dataset.k; edRender(); });
   const pt = PNZ_PARTS.find(x => x.k === ED.part);
@@ -240,7 +293,7 @@ $('#lForgot').onclick = async () => { const em = $('#lMail').value.trim(), msg =
   const r = await API.resetPassword(em); msg.classList.toggle('good', !!r.ok); msg.textContent = r.ok ? 'Se esse e-mail tiver conta, chega um link pra criar uma senha nova.' : r.erro; };
 $('#aNew').onsubmit = async ev => { ev.preventDefault(); const pw = $('#nPass').value, msg = $('#nMsg'); if (pw.length < 6){ msg.textContent = 'A senha precisa ter pelo menos 6 caracteres.'; return; }
   const r = await API.newPassword(pw); if (r.erro){ msg.textContent = r.erro; return; } toast('Senha nova salva.'); closeAuth(); };
-async function afterLogin(){ ST.user = API.user(); try { localStorage.setItem('pnz-conta', '1'); } catch(e){} await loadMe(); }
+async function afterLogin(){ ST.user = API.user(); ST.feedTab = 'seg'; CACHE = {}; try { localStorage.setItem('pnz-conta', '1'); } catch(e){} await loadMe(); }
 
 // ---------------------------------------------------------------- ver a carta: inclina com o dedo, reflexo, holo, vira pra ver o verso
 function cardBack(e, c, owner){ const cv = document.createElement('canvas'); cv.width = PAU_CW + 24; cv.height = PAU_CH + 24; const keep = G; G = cv.getContext('2d'); const g = G, W = PAU_CW, H = PAU_CH, col = pauCardCols(e), st = setOf(e.set);
@@ -261,8 +314,8 @@ function openViewer(e, c, owner){ if (!e || (!c && !released(e))) return; const 
   $('#vTitle').textContent = c ? e.conq : 'Nº ' + pauNum(e.num) + ' · ???';
   $('#vSub').textContent = c ? (owner && !mine ? '@' + owner + ' · ' : '') + (c.holo && e.tipo !== 'secreta' ? 'holográfica · ' : '') + (c.copy_no === 0 ? 'cópia do criador, fora da tiragem' : 'cópia nº ' + pauNum(c.copy_no) + ' de ' + (expired(e) ? issued(e) : tir(e))) + ' · toque pra virar'
     : expired(e) ? 'O tempo dessa carta acabou: só ' + issued(e) + ' cópias existem.' : !copiesLeft(e) ? 'Todas as cópias já têm dono.' : 'Você ainda não tem essa carta. Restam ' + copiesLeft(e) + ' cópias.';
-  const canPlay = playable(e) && (!c || (mine && c.copy_no !== 0)), b = $('#vPlay'); b.hidden = !canPlay; b.textContent = !ST.user ? 'CRIAR CONTA PRA JOGAR' : mine ? 'MELHORAR MEU TEMPO' : 'FAZER O DESAFIO';
-  b.onclick = () => { closeViewer(); if (!ST.user) go('#criar'); else openGame(e); };
+  const canPlay = playable(e) && (!c || (mine && c.copy_no !== 0)), b = $('#vPlay'); b.hidden = !canPlay; b.textContent = !ST.user ? 'TESTAR O DESAFIO' : mine ? 'MELHORAR MEU TEMPO' : 'FAZER O DESAFIO';
+  b.onclick = () => { closeViewer(); openGame(e); };
   $('#vShare').hidden = !mine; $('#vShare').onclick = () => shareCard(e, c, s => { $('#vSub').textContent = s; });
   VW = {e, c, flip: false}; v.hidden = false; document.body.style.overflow = 'hidden'; tilt(0.5, 0.35, true); $('#vClose').focus(); }
 function closeViewer(){ $('#viewer').hidden = true; if ($('#binder').hidden) document.body.style.overflow = ''; VW = null; }
@@ -291,30 +344,38 @@ const clock = () => rig ? rig.ctx.currentTime : performance.now()/1000;
 var PAU_NOCLIP = false;
 function frame(u){ const ep = run.ep, T = run.T; G = gx; G.setTransform(1, 0, 0, 1, 0, 0); PAU_NOCLIP = true; G.save(); G.translate(540, 960); G.scale(1.3, 1.3); G.translate(-540, -920); pauDrawScene(u, ep, T); G.restore(); PAU_NOCLIP = false;
   const vg = G.createRadialGradient(540, 960, 520, 540, 960, 1300); vg.addColorStop(0, 'rgba(20,14,38,0)'); vg.addColorStop(1, 'rgba(20,14,38,0.6)'); G.fillStyle = vg; G.fillRect(0, 0, CW, CH); }
-function openGame(ep){ if (!ST.user){ go('#criar'); return; } closeViewer(); closeBinder(); run = {ep, T: pauTimes(ep), state: 'ready'};
+function openGame(ep){ if (!ep) return; closeViewer(); closeBinder(); run = {ep, T: pauTimes(ep), state: 'ready', practice: !ST.user};
   Object.values(VIEWS).forEach(id => $('#' + id).hidden = true); document.body.classList.add('playing'); $('#game').hidden = false; window.scrollTo(0, 0);
   $('#gWin').textContent = 'ERRO MÁXIMO ±' + winOf(ep) + ' ms'; $('#gTag').innerHTML = gem(ep.cat) + 'Nº ' + pauNum(ep.num) + ' · ' + PAU_CNM[ep.cat - 1]; frame(0); ready(); }
-function ready(){ const n = triesLeft(); $('#res').hidden = true; $('#count3').hidden = true; dotsGame(); $('#ghint').classList.remove('on'); $('#ready').hidden = false;
+function ready(){ if (run.practice){ $('#res').hidden = true; $('#count3').hidden = true; $('#gTries').textContent = 'TREINO'; $('#ghint').classList.remove('on'); $('#ready').hidden = false; const trq = run.T.D.tricks;
+    $('#rTitle').textContent = 'TESTE GRÁTIS'; $('#rText').textContent = 'Toque na tela no instante em que o item encostar na água.' + (trq.length ? ' Cuidado: ' + trq.map(pauTitleCase).join(' + ').toLowerCase() + '.' : '') + ' Esse é só um teste: pra valer a carta, crie sua conta.';
+    $('#rGo').hidden = false; $('#rGo').disabled = false; $('#rNote').textContent = 'não precisa de conta'; frame(0); return; }
+  const n = triesLeft(); $('#res').hidden = true; $('#count3').hidden = true; dotsGame(); $('#ghint').classList.remove('on'); $('#ready').hidden = false;
   const trq = run.T.D.tricks; $('#rTitle').textContent = n ? 'PRONTO?' : 'SEM TENTATIVAS'; $('#rText').textContent = n ? 'Toque na tela no instante em que o item encostar na água.' + (trq.length ? ' Cuidado: ' + trq.map(pauTitleCase).join(' + ').toLowerCase() + '.' : '') : 'Suas tentativas de hoje acabaram. Amanhã tem mais 3.';
   $('#rGo').hidden = !n; $('#rGo').disabled = false; $('#rNote').textContent = n ? 'usa 1 das suas ' + n + (n === 1 ? ' tentativa' : ' tentativas') + ' de hoje' : ''; frame(0); }
 function dotsGame(){ const n = triesLeft(); $('#gTries').textContent = n + (n === 1 ? ' TENTATIVA' : ' TENTATIVAS'); }
-$('#rGo').onclick = async () => { const b = $('#rGo'); b.disabled = true; $('#rNote').innerHTML = '<span class="spin"></span>';
+$('#rGo').onclick = async () => { sndUnlock(true); if (run && run.practice){ $('#ready').hidden = true; countdown(3); return; } const b = $('#rGo'); b.disabled = true; $('#rNote').innerHTML = '<span class="spin"></span>';
   const r = await API.start(run.ep.id); b.disabled = false;
   if (!r || r.erro){ $('#rNote').textContent = PNZ_ERR[r && r.erro] || PNZ_ERR.rede; if (r && r.erro === 'sem_tentativas' && ST.day){ ST.day.left = 0; dotsGame(); renderWho(); b.hidden = true; } else if (r && ['esgotada', 'encerrada', 'indisponivel'].includes(r.erro)){ b.hidden = true; loadCatalog().catch(() => {}); } return; }
   run.att = r.id; if (ST.day) ST.day.left = r.left; dotsGame(); renderWho(); if (r.bonus) toast('5 dias seguidos: +1 tentativa hoje!');
   $('#ready').hidden = true; countdown(3); };
 function countdown(k){ const el = $('#count3'); el.hidden = false; el.textContent = k; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); tick(k);
   if (k > 1) setTimeout(() => countdown(k - 1), 600); else setTimeout(() => { el.hidden = true; play(); }, 600); }
-function tick(k){ if (!soundOn()) return; try { const AC = window.AudioContext || window.webkitAudioContext, c = new AC(), R = pauRig(c); sTone(R, k === 1 ? 1320 : 880, c.currentTime + 0.01, 0.12, 0.08, 'square'); setTimeout(() => { try { c.close(); } catch(e){} }, 600); } catch(e){} }
-function play(){ pauStopRig(rig); rig = null; if (soundOn()){ try { const AC = window.AudioContext || window.webkitAudioContext; rig = pauRig(new AC()); rig.ctx.resume(); } catch(e){ rig = null; } }
+function tick(k){ try { const R = rigNew(); if (!R) return; sTone(R, k === 1 ? 1320 : 880, R.ctx.currentTime + 0.01, 0.12, 0.08, 'square'); setTimeout(() => rigEnd(R), 600); } catch(e){} }
+function play(){ rigEnd(rig); rig = null; try { rig = rigNew(); if (rig && rig.ctx.state !== 'running'){ rigEnd(rig); rig = null; } } catch(e){ rig = null; }   // sem áudio liberado, o relógio do jogo usa o do navegador
   base = clock() + 0.05; if (rig) pauCycle(rig, run.ep, base); run.state = 'run'; $('#ghint').classList.add('on');
   const loop = () => { if (!run || run.state !== 'run') return; const r = Math.max(0, clock() - base), u = Math.min(r, PAU_C - 0.001); if (r > run.T.Ti + 0.7){ finish(r, true); return; } frame(u); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
-async function finish(r, none){ if (!run || run.state !== 'run') return; run.state = 'done'; pauStopRig(rig); rig = null;
+async function finish(r, none){ if (!run || run.state !== 'run') return; run.state = 'done'; rigEnd(rig); rig = null; setTimeout(sndMediaOff, 2500);
   const ep = run.ep, T = run.T, u = Math.min(r, PAU_C - 0.001), ms = Math.round((u - T.Ti)*1000), lvl0 = ST.me ? ST.me.level : 1;
   frame(u); $('#ghint').classList.remove('on');
   // mostra o tempo na hora; o servidor confere e responde se a cópia é sua
   $('#rMs').textContent = none ? 'não tocou' : pauMsTxt(ms); $('#rMs').style.color = 'var(--text)'; $('#rLab').innerHTML = '<span class="spin"></span>'; $('#rLab').style.color = 'var(--muted)';
-  $('#rCard').hidden = true; $('#rErr').hidden = true; $('#rText2').textContent = 'Conferindo com o servidor…'; $('#rXp').innerHTML = ''; ['#rAgain', '#rShare', '#rHome'].forEach(s => $(s).hidden = true); $('#res').hidden = false;
+  $('#rCard').hidden = true; $('#rErr').hidden = true; $('#rText2').textContent = 'Conferindo com o servidor…'; $('#rXp').innerHTML = ''; ['#rAgain', '#rShare', '#rHome', '#rJoin'].forEach(s => $(s).hidden = true); $('#res').hidden = false;
+  if (run.practice){ const w = winOf(ep), won = !none && Math.abs(ms) <= w, [lab, col] = none ? ['PASSOU!', 'var(--pink)'] : won ? ['CRAVOU!', 'var(--mint)'] : pauVerdict(ms);
+    $('#rMs').style.color = col; $('#rLab').textContent = lab; $('#rLab').style.color = col;
+    $('#rText2').textContent = (won ? 'Se fosse pra valer, essa carta seria sua! ' : none ? 'O item caiu e você não tocou. ' : 'Pra ganhar, o erro tem que ser de até ' + w + ' ms. ') + 'Crie sua conta pra pegar a carta de verdade, com o seu nome impresso.';
+    const R = 300, m = none ? R : Math.max(-R, Math.min(R, ms)); $('#rErr').hidden = !!none; $('#rZone').style.left = (50 - 50*w/R) + '%'; $('#rZone').style.width = (100*w/R) + '%'; $('#rMark').style.left = (50 + 50*m/R) + '%'; $('#rMark').style.background = won ? 'var(--mint)' : 'var(--pink)'; $('#rWinTxt').textContent = 'zona da carta ±' + w + ' ms';
+    $('#rJoin').hidden = false; $('#rAgain').hidden = false; $('#rHome').hidden = false; blip(won); if (won) confetti(false); else shake(); return; }
   const res = await API.finish(run.att, none ? 5000 : ms); run.res = res;
   if (!res || res.erro){ $('#rLab').textContent = 'SEM CONEXÃO'; $('#rLab').style.color = 'var(--pink)'; $('#rText2').textContent = 'Não deu pra confirmar com o servidor. Confira seu álbum daqui a pouco.'; $('#rHome').hidden = false; shake(); return; }
   const won = res.won, w = winOf(ep), [lab, col] = none ? ['PASSOU!', 'var(--pink)'] : won ? [res.first_holo ? 'HOLO!' : 'CRAVOU!', 'var(--mint)'] : res.sold_out ? ['ESGOTOU', 'var(--pink)'] : pauVerdict(ms);
@@ -331,8 +392,8 @@ async function finish(r, none){ if (!run || run.state !== 'run') return; run.sta
   blip(won); if (won) confetti(res.holo); else shake(); }
 cv.addEventListener('pointerdown', ev => { ev.preventDefault(); if (run && run.state === 'run'){ const t = Math.max(0, clock() - base); ripple(ev); finish(t, false); } });
 document.addEventListener('keydown', ev => { if ($('#game').hidden) return; if (ev.key === ' ' || ev.key === 'Enter'){ if (run && run.state === 'run'){ ev.preventDefault(); finish(Math.max(0, clock() - base), false); } } else if (ev.key === 'Escape' && (!run || run.state !== 'run')) home(); });
-function home(){ if (run && run.state === 'run') return; pauStopRig(rig); rig = null; run = null; $('#game').hidden = true; document.body.classList.remove('playing'); showView(ST.view); render(ST.view); }
-$('#gBack').onclick = () => { if (run && run.state === 'run'){ run.state = 'done'; } home(); }; $('#rHome').onclick = home; $('#rAgain').onclick = ready;
+function home(){ if (run && run.state === 'run') return; rigEnd(rig); rig = null; sndMediaOff(); run = null; $('#game').hidden = true; document.body.classList.remove('playing'); showView(ST.view); render(ST.view); }
+$('#gBack').onclick = () => { if (run && run.state === 'run'){ run.state = 'done'; } home(); }; $('#rHome').onclick = home; $('#rAgain').onclick = ready; $('#rJoin').onclick = () => { home(); go('#criar'); };
 $('#rShare').onclick = () => run && run.res && shareCard(run.ep, {copy_no: run.res.copy_no, holo: run.res.holo, best_ms: run.res.best_ms, at: new Date().toISOString()}, s => { $('#rText2').textContent = s; });
 function ripple(ev){ const st = $('.stage').getBoundingClientRect(), r = document.createElement('span'); r.className = 'ripple'; r.style.left = (ev.clientX - st.left) + 'px'; r.style.top = (ev.clientY - st.top) + 'px'; $('.stage').appendChild(r); setTimeout(() => r.remove(), 600); }
 function shake(){ const st = $('.stage'); st.classList.remove('shake'); void st.offsetWidth; st.classList.add('shake'); }
@@ -340,19 +401,21 @@ function confetti(holo){ const c = $('#fx'), x = c.getContext('2d'), W = c.width
   const P = Array.from({length: holo ? 160 : 110}, (_, i) => ({x: W/2, y: H*0.42, vx: (Math.random() - 0.5)*W*0.03, vy: -H*(0.012 + Math.random()*0.022), r: Math.random()*6, s: 6 + Math.random()*10, c: cols[i % cols.length]}));
   const t0 = performance.now(), step = t => { const k = (t - t0)/1000; x.clearRect(0, 0, W, H); if (k > 2.2) return; P.forEach(p => { p.vy += H*0.0009; p.x += p.vx; p.y += p.vy; p.r += 0.15; x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.globalAlpha = Math.max(0, 1 - k/2.2); x.fillStyle = p.c; x.fillRect(-p.s/2, -p.s/4, p.s, p.s/2); x.restore(); }); requestAnimationFrame(step); };
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(step); }
-function blip(won){ if (!soundOn()) return; try { const AC = window.AudioContext || window.webkitAudioContext, c = new AC(), R = pauRig(c), t = c.currentTime + 0.02;
+function blip(won){ try { const R = rigNew(); if (!R) return; const t = R.ctx.currentTime + 0.02;
   if (won) [72, 76, 79, 84].forEach((m, i) => { sTone(R, mtof(m), t + i*0.09, 0.3, 0.07, 'square'); sTone(R, mtof(m + 12), t + i*0.09, 0.3, 0.03, 'triangle'); });
   else { sTone(R, 220, t, 0.25, 0.08, 'sawtooth', 0, 110); sTone(R, 165, t + 0.12, 0.3, 0.06, 'sawtooth', 0, 80); }
-  setTimeout(() => { try { c.close(); } catch(e){} }, 1500); } catch(e){} }
+  setTimeout(() => rigEnd(R), 1500); } catch(e){} }
 
 // ---------------------------------------------------------------- começo
 (async () => {
   if (API.mode === 'demo'){ $('#demoBar').hidden = false; $('#demoReset').onclick = () => { API._reset(); location.reload(); }; }
-  await Promise.all([document.fonts.load('800 40px PNZ'), document.fonts.load('700 40px PNZ')]).catch(() => {});
-  try { ST.user = await API.init(); } catch(e){ ST.user = null; }
-  try { await loadCatalog(); } catch(e){ toast(PNZ_ERR.rede, 4000); }
-  await loadMe(); route(); landing(); window.__pnzReady = true;
-  API.onAuth(async (u, ev) => { if (ev === 'PASSWORD_RECOVERY'){ openAuth('nova'); return; } const was = ST.user && ST.user.username; ST.user = u; if ((u && u.username) !== was){ await loadMe(); if ($('#game').hidden) render(ST.view); } });
+  // pausanozero.com.br/nome abre o perfil (o GitHub Pages entrega o 404.html, que é este mesmo site)
+  if (window.PNZ_404){ const m = location.pathname.match(/^\/@?([a-z0-9_]{3,15})\/?$/i); history.replaceState(null, '', '/' + (m ? '#u/' + m[1].toLowerCase() : location.hash || '#hoje')); }
+  await Promise.all([document.fonts.load('800 40px PNZ'), document.fonts.load('700 40px PNZ'),
+    API.init().then(u => { ST.user = u; }, () => { ST.user = null; }), loadCatalog().catch(() => toast(PNZ_ERR.rede, 4000))]).catch(() => {});
+  await loadMe(); ST.feedTab = ST.user ? 'seg' : 'feed'; route(); window.__pnzReady = true;
+  const sp = $('#splash'); if (sp){ sp.classList.add('out'); setTimeout(() => sp.remove(), 450); }
+  API.onAuth(async (u, ev) => { if (ev === 'PASSWORD_RECOVERY'){ openAuth('nova'); return; } const was = ST.user && ST.user.username; ST.user = u; if ((u && u.username) !== was){ CACHE = {}; await loadMe(); if ($('#game').hidden) render(ST.view); } });
   // quando chega a hora de uma carta nova (ou acaba uma relâmpago), a tela se atualiza sozinha
   let lastToday = todayCard() && todayCard().id;
   setInterval(async () => { const t = todayCard(); if ((t && t.id) !== lastToday){ lastToday = t && t.id; try { await loadCatalog(); } catch(e){} if ($('#game').hidden && ST.view === 'hoje') renderHoje(); } else if ($('#game').hidden && ST.view === 'hoje') renderHoje(); }, 30000);

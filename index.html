@@ -290,9 +290,40 @@ body.playing .top,body.playing .demobar,body.playing .nav{display:none!important
 .vrow{display:flex;gap:8px;width:min(100%,360px)}
 .vrow .btn.go{flex:1;font-size:20px;padding:12px 14px}
 @media (prefers-reduced-motion:reduce){.ghint.on,.ripple,.stage.shake,.count3.pop,.tile.h::after{animation:none}.bcover{transition:none}.btn.go:active{transform:none}}
+/* carregando: a logo pulsando enquanto o site busca a conta e as cartas */
+#splash{position:fixed;inset:0;z-index:100;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:radial-gradient(900px 600px at 50% -8%,#4A1F8F 0%,rgba(74,31,143,0) 65%),var(--ink);transition:opacity .35s ease,visibility .35s}
+#splash.out{opacity:0;visibility:hidden}
+#splash .mark{width:88px;height:88px;border-width:8px;box-shadow:5px 7px 0 var(--shadow);animation:splPulse 1.2s ease-in-out infinite}
+#splash .mark span{width:42px;height:42px;gap:6px} #splash .mark i{width:7px;height:18px;animation:splBar 1.2s ease-in-out infinite} #splash .mark i+i{animation-delay:.2s}
+#splash b{font-family:var(--display);font-weight:800;font-size:30px;letter-spacing:1px;text-shadow:3px 4px 0 var(--shadow)}
+#splash .sbar{width:132px;height:7px;border-radius:9px;background:var(--surface2);overflow:hidden;border:1px solid var(--line)} #splash .sbar i{display:block;height:100%;width:38%;background:var(--yellow);border-radius:9px;animation:splLoad 1.05s ease-in-out infinite}
+@keyframes splPulse{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(1.07) rotate(-7deg)}}
+@keyframes splBar{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.4)}}
+@keyframes splLoad{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+@media (prefers-reduced-motion:reduce){#splash *{animation:none!important}}
+/* selo de verificado, seguir, curtidas, privacidade */
+.vb{width:.92em;height:.92em;vertical-align:-.1em;margin-left:5px;flex:none;display:inline-block}
+.soc{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:14px}
+.soc .sc{appearance:none;background:none;border:0;padding:0;color:var(--muted);cursor:pointer}
+.soc .sc b{color:var(--text);font-family:var(--display);font-weight:800;font-size:17px;margin-right:3px}
+.soc .pill{font-size:12px;font-weight:700;border-radius:999px;padding:3px 9px;background:var(--surface2);border:1px solid var(--line);color:var(--muted)}
+.soc .pill.fr{background:var(--mint);color:var(--shadow);border-color:var(--shadow)}
+.btn.fol{background:var(--yellow);color:var(--shadow);border-color:var(--shadow);font-weight:800}
+.btn.fol.on{background:var(--surface2);color:var(--text);border-color:var(--line)}
+.lockp{text-align:center;color:var(--muted);margin-top:16px} .lockp b{display:block;color:var(--text);font-size:18px;margin-bottom:4px}
+div.item{cursor:default} .item .ilink{display:flex;align-items:center;gap:10px;flex:1;min-width:0;color:inherit;text-decoration:none}
+.like{appearance:none;flex:none;border:1px solid var(--line);background:var(--surface2);border-radius:999px;padding:5px 9px;display:inline-flex;gap:4px;align-items:center;font-weight:700;font-size:13px;cursor:pointer;color:var(--muted);font-variant-numeric:tabular-nums}
+.like svg{width:16px;height:16px}
+.like[aria-pressed="true"]{color:var(--pink);border-color:var(--pink);background:rgba(255,61,127,.12)}
+.priv{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+.priv button{appearance:none;border:2px solid var(--line);background:var(--surface2);border-radius:12px;padding:8px 4px;font-weight:700;cursor:pointer;color:var(--muted);font-size:14px}
+.priv button[aria-pressed="true"]{background:var(--yellow);color:var(--shadow);border-color:var(--shadow)}
+.privtx{color:var(--muted);font-size:13px;margin:8px 0 0}
 </style>
 </head>
 <body>
+<div id="splash" role="status" aria-label="Carregando"><div class="mark" aria-hidden="true"><span><i></i><i></i></span></div><b>PAUSA NO ZERO</b><span class="sbar" aria-hidden="true"><i></i></span></div>
+<script>setTimeout(function(){ var s = document.getElementById('splash'); if (s) s.classList.add('out'); }, 12000);</script>
 <div class="wrap">
   <header class="top">
     <a class="brand" href="#hoje" aria-label="Pausa no Zero, início"><div class="mark" aria-hidden="true"><span><i></i><i></i></span></div><b>PAUSA NO ZERO</b></a>
@@ -329,7 +360,7 @@ body.playing .top,body.playing .demobar,body.playing .nav{display:none!important
   <main id="vComu" data-view="comunidade" hidden>
     <h2 class="t">Comunidade</h2>
     <form class="search" id="sForm" role="search"><input id="sQ" placeholder="Procurar jogador" autocomplete="off" autocapitalize="none" maxlength="15" aria-label="Procurar jogador"><button class="btn" type="submit">Buscar</button></form>
-    <div class="seg" role="tablist"><button role="tab" id="cFeed" aria-selected="true">Agora</button><button role="tab" id="cRank" aria-selected="false">Ranking</button></div>
+    <div class="seg" role="tablist"><button role="tab" id="cSeg" aria-selected="true">Seguindo</button><button role="tab" id="cFeed" aria-selected="false">Todos</button><button role="tab" id="cRank" aria-selected="false">Ranking</button></div>
     <div class="list" id="cList"></div>
   </main>
 
@@ -343,16 +374,21 @@ body.playing .top,body.playing .demobar,body.playing .nav{display:none!important
     </div>
     <div id="pBox" hidden>
       <div class="phead"><img class="pava" id="pAva" alt=""><div class="pname"><h2 id="pName"></h2><div class="xp"><div class="bar"><i id="pXpBar"></i></div><small><span id="pLvl"></span><span id="pXp"></span></small></div></div></div>
+      <div class="soc" id="pSoc"></div>
       <p class="pbio" id="pBio"></p>
       <div class="prow" id="pActs"></div>
+      <div class="panel lockp" id="pLock" hidden></div>
+      <div id="pMain">
       <div class="stats"><div><b id="sCards">0</b><small>cartas</small></div><div><b id="sHolo">0</b><small>holo</small></div><div><b id="sBest">—</b><small>melhor ms</small></div><div><b id="sStreak">0</b><small>dias seguidos</small></div></div>
       <h3 class="s">Destaques</h3>
       <div class="feat" id="pFeat"></div>
       <h3 class="s">Inventário</h3>
       <div class="filters" id="pFilt"><button aria-pressed="true" data-f="todas">Todas</button><button aria-pressed="false" data-f="holo">Holo</button><button aria-pressed="false" data-f="raras">Rara ou melhor</button><button aria-pressed="false" data-f="desc">Descobertas</button></div>
       <div class="inv" id="pInv"></div>
+      </div>
       <div id="pOwn" hidden>
         <h3 class="s">Ajustes</h3>
+        <div class="panel"><b>Quem vê o seu perfil</b><div class="priv" id="pPriv"><button data-v="publico" aria-pressed="true">Todo mundo</button><button data-v="amigos" aria-pressed="false">Só amigos</button><button data-v="privado" aria-pressed="false">Só eu</button></div><p class="privtx" id="pPrivTx"></p></div>
         <div class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span>Som do jogo</span><button class="btn sm" id="snd" aria-pressed="true">Ligado</button></div></div>
         <button class="btn" id="pOut" style="width:100%">Sair da conta</button>
       </div>
@@ -375,7 +411,7 @@ body.playing .top,body.playing .demobar,body.playing .nav{display:none!important
         <div class="err" id="rErr"><div class="track"><i class="zone" id="rZone"></i><i class="zero"></i><i class="mark" id="rMark"></i></div><div class="scale"><span>-300 ms</span><span id="rWinTxt"></span><span>+300 ms</span></div></div>
         <p id="rText2"></p>
         <div class="xpg" id="rXp"></div>
-        <div class="row"><button class="btn go" id="rAgain">TENTAR DE NOVO</button><button class="btn" id="rShare" hidden>Compartilhar</button><button class="btn" id="rHome">Voltar</button></div>
+        <div class="row"><button class="btn go" id="rJoin" hidden>CRIAR CONTA PRA VALER</button><button class="btn go" id="rAgain">TENTAR DE NOVO</button><button class="btn" id="rShare" hidden>Compartilhar</button><button class="btn" id="rHome">Voltar</button></div>
       </div>
     </div>
   </section>
@@ -441,6 +477,14 @@ body.playing .top,body.playing .demobar,body.playing .nav{display:none!important
   </div>
 </div>
 
+<!-- seguidores / seguindo -->
+<div class="modal" id="flist" hidden role="dialog" aria-modal="true" aria-labelledby="fTitle">
+  <div class="msheet">
+    <div class="mhead"><h2 id="fTitle">Seguidores</h2><button class="x" id="fClose" aria-label="Fechar">✕</button></div>
+    <div class="list" id="fItems"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast" hidden role="status"></div>
 
 <nav class="nav" id="nav" aria-label="Abas">
@@ -450,13 +494,13 @@ body.playing .top,body.playing .demobar,body.playing .nav{display:none!important
   <a href="#perfil" data-v="perfil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Perfil</a>
 </nav>
 
-<script src="js/supabase.js?v=202611301436"></script>
-<script src="js/config.js?v=202611301436"></script>
-<script src="js/game.js?v=202611301436"></script>
-<script src="js/audio.js?v=202611301436"></script>
-<script src="js/eps.js?v=202611301436"></script>
-<script src="js/avatar.js?v=202611301436"></script>
-<script src="js/api.js?v=202611301436"></script>
-<script src="js/app.js?v=202611301436"></script>
+<script src="js/supabase.js?v=202611301806"></script>
+<script src="js/config.js?v=202611301806"></script>
+<script src="js/game.js?v=202611301806"></script>
+<script src="js/audio.js?v=202611301806"></script>
+<script src="js/eps.js?v=202611301806"></script>
+<script src="js/avatar.js?v=202611301806"></script>
+<script src="js/api.js?v=202611301806"></script>
+<script src="js/app.js?v=202611301806"></script>
 </body>
 </html>

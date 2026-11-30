@@ -53,8 +53,44 @@ function pnzDrawAvatar(g0, cfg){ const keep = G; G = g0; const g = G, skin = PNZ
   else if (cfg.h === 5){ g.save(); g.translate(206, 74); pStk(() => pEll(0, 20, 62, 40), '#FFD21E', 11, 6); pStk(() => pEll(34, -22, 36, 34), '#FFD21E', 11, 6); g.beginPath(); g.moveTo(64, -22); g.lineTo(96, -14); g.lineTo(64, -4); g.closePath(); pFill('#FF8A1E', 8); pEll(44, -30, 7, 8); pFill(ink, 0); g.restore(); }
   else if (cfg.h === 6){ pStk(() => { g.beginPath(); g.moveTo(112, 118); g.lineTo(104, 40); g.lineTo(150, 82); g.lineTo(200, 22); g.lineTo(250, 82); g.lineTo(296, 40); g.lineTo(288, 118); g.closePath(); }, '#FFD21E', 12, 6); [[150, 98, '#FF3D7F'], [200, 92, '#2EE8F0'], [250, 98, '#2EE86A']].forEach(([x, y, c]) => { pEll(x, y, 11, 11); pFill(c, 6); }); }
   g.restore(); G = keep; }
+// o boneco exclusivo do criador (só quem tem o selo 'criador' no servidor): o "Pausador", encapuzado,
+// caveira rachada, um olho com o 0 e o outro com o pause acesos em vermelho, sorriso costurado
+function pnzDrawCreator(g0){ const keep = G; G = g0; const g = G, ink = PAU_INK, red = '#FF1E3C';
+  g.save(); g.clearRect(0, 0, 400, 400);
+  const bg = g.createRadialGradient(200, 210, 20, 200, 210, 300); bg.addColorStop(0, '#5A0016'); bg.addColorStop(0.55, '#24000C'); bg.addColorStop(1, '#07040F'); g.fillStyle = bg; g.fillRect(0, 0, 400, 400);
+  g.globalAlpha = 0.16; g.fillStyle = '#FF1E3C'; for (let k = 0; k < 12; k++){ g.save(); g.translate(200, 230); g.rotate(k*Math.PI/6 + 0.26); g.beginPath(); g.moveTo(0, 0); g.lineTo(-22, -340); g.lineTo(22, -340); g.closePath(); g.fill(); g.restore(); } g.globalAlpha = 1;
+  // escorrendo do topo
+  g.fillStyle = '#7A0018'; g.beginPath(); g.moveTo(0, 0); g.lineTo(400, 0); g.lineTo(400, 22);
+  [[372, 22, 54], [330, 26, 30], [286, 20, 78], [236, 24, 40], [168, 22, 66], [118, 26, 34], [64, 20, 88], [24, 24, 44]].forEach(([x, y, h]) => { g.lineTo(x + 10, y); g.lineTo(x + 10, y + h - 10); g.arc(x, y + h - 10, 10, 0, Math.PI); g.lineTo(x - 10, y); });
+  g.lineTo(0, 22); g.closePath(); g.fill();
+  // capa e capuz
+  pStk(() => pEll(200, 452, 172, 132), '#140A22', 12, 0);
+  pStk(() => { g.beginPath(); g.moveTo(52, 400); g.bezierCurveTo(40, 220, 70, 58, 200, 52); g.bezierCurveTo(330, 58, 360, 220, 348, 400); g.closePath(); }, '#1E1033', 12, 8);
+  g.beginPath(); g.moveTo(84, 330); g.bezierCurveTo(84, 160, 120, 96, 200, 94); g.bezierCurveTo(280, 96, 316, 160, 316, 330); g.closePath(); pFill('#07040F', 0);
+  // chifres furando o capuz
+  [[-1, 120], [1, 280]].forEach(([d, x]) => { pStk(() => { g.beginPath(); g.moveTo(x - 18*d, 82); g.quadraticCurveTo(x + 6*d, 40, x + 34*d, 14); g.quadraticCurveTo(x + 14*d, 52, x + 16*d, 90); g.closePath(); }, '#2A1A3A', 10, 4); });
+  // a caveira
+  pStk(() => { g.beginPath(); g.moveTo(200, 108); g.bezierCurveTo(272, 108, 292, 160, 290, 210); g.bezierCurveTo(288, 262, 258, 300, 200, 304); g.bezierCurveTo(142, 300, 112, 262, 110, 210); g.bezierCurveTo(108, 160, 128, 108, 200, 108); g.closePath(); }, '#E9E3D2', 12, 8);
+  g.lineWidth = 5; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = ink;
+  g.beginPath(); g.moveTo(226, 112); g.lineTo(218, 138); g.lineTo(232, 152); g.lineTo(222, 176); g.moveTo(218, 138); g.lineTo(204, 146); g.stroke();
+  g.beginPath(); g.moveTo(124, 236); g.lineTo(140, 244); g.lineTo(136, 262); g.stroke();
+  // órbitas
+  const L = 158, R = 242, Y = 200;
+  [L, R].forEach((x, i) => { g.beginPath(); g.ellipse(x, Y, 34, 30, i ? 0.12 : -0.12, 0, Math.PI*2); pFill(ink, 0); });
+  g.save(); g.shadowColor = red; g.shadowBlur = 26;
+  g.lineWidth = 9; g.strokeStyle = red; g.beginPath(); g.ellipse(L, Y + 2, 12, 15, 0, 0, Math.PI*2); g.stroke();          // olho esquerdo: o 0
+  g.fillStyle = red; pRR(R - 13, Y - 13, 9, 28, 3); g.fill(); pRR(R + 4, Y - 13, 9, 28, 3); g.fill();                         // olho direito: o pause
+  g.restore();
+  // lágrima de sangue saindo do 0
+  g.fillStyle = '#B0001E'; g.beginPath(); g.moveTo(L - 4, Y + 30); g.quadraticCurveTo(L - 12, Y + 62, L - 4, Y + 70); g.quadraticCurveTo(L + 4, Y + 62, L - 4, Y + 30); g.fill();
+  // nariz
+  g.beginPath(); g.moveTo(200, 222); g.lineTo(188, 246); g.lineTo(212, 246); g.closePath(); pFill(ink, 0);
+  // sorriso costurado de orelha a orelha
+  g.lineWidth = 9; g.strokeStyle = ink; g.beginPath(); g.moveTo(128, 258); g.quadraticCurveTo(200, 296, 272, 258); g.stroke();
+  g.lineWidth = 5; for (let k = 0; k <= 8; k++){ const t = k/8, x = 128 + 144*t, y = 258 + 2*(1 - t)*t*38*2 - 0; g.beginPath(); g.moveTo(x - 2, y - 13); g.lineTo(x + 2, y + 13); g.stroke(); }
+  g.restore(); G = keep; }
 const PNZ_AVCACHE = {};
-function pnzAvatarURL(av, name, level){ const cfg = pnzAvatarAllowed(pnzAvatarCfg(av, name), level || 99), k = JSON.stringify(cfg); if (PNZ_AVCACHE[k]) return PNZ_AVCACHE[k];
-  const c = document.createElement('canvas'); c.width = 400; c.height = 400; pnzDrawAvatar(c.getContext('2d'), cfg);
+function pnzAvatarURL(av, name, level){ const cri = !!(av && av.x === 'criador'), cfg = cri ? {x: 'criador'} : pnzAvatarAllowed(pnzAvatarCfg(av, name), level || 99), k = JSON.stringify(cfg); if (PNZ_AVCACHE[k]) return PNZ_AVCACHE[k];
+  const c = document.createElement('canvas'); c.width = 400; c.height = 400; if (cri) pnzDrawCreator(c.getContext('2d')); else pnzDrawAvatar(c.getContext('2d'), cfg);
   const s = document.createElement('canvas'); s.width = 160; s.height = 160; const x = s.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(c, 0, 0, 160, 160);
   return (PNZ_AVCACHE[k] = s.toDataURL('image/png')); }
