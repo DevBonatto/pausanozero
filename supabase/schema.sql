@@ -241,8 +241,12 @@ create or replace function public.player(p_name text) returns json
 language sql stable security definer set search_path = public as $$
   select json_build_object('username', p.username, 'bio', p.bio, 'avatar', p.avatar, 'featured', p.featured, 'xp', p.xp, 'level', public.pnz_level(p.xp),
     'streak', case when p.last_day >= public.pnz_today() - 1 then p.streak else 0 end, 'since', p.created_at,
-    'copies', coalesce((select json_agg(json_build_object('card_id', c.card_id, 'copy_no', c.copy_no, 'holo', c.holo, 'best_ms', c.best_ms, 'at', c.created_at) order by c.card_id)
-      from public.copies c where c.owner = p.id), '[]'::json))
+    'copies', coalesce((select json_agg(json_build_object('card_id', c.card_id, 'copy_no', c.copy_no, 'holo', c.holo, 'best_ms', c.best_ms,
+        'at', case when c.copy_no = 0 then greatest(c.created_at, v.vis) else c.created_at end) order by c.card_id)
+      from public.copies c join public.cards k on k.id = c.card_id
+      cross join lateral (select coalesce(k.release_at, (select max(k2.release_at) from public.cards k2 where k2.collection_id = k.collection_id)) as vis) v
+      -- a cópia do criador (nº 000) só aparece quando a carta sai (a secreta, quando sai a última da coleção)
+      where c.owner = p.id and (c.copy_no > 0 or v.vis <= now())), '[]'::json))
   from public.profiles p where p.username = lower(p_name)
 $$;
 
@@ -290,6 +294,19 @@ begin
   return json_build_object('email', em);
 end $$;
 
+-- ------------------------------------------------------------------ cópia do criador (nº 000): holo, 0 ms, fora da tiragem, em toda carta nova
+create or replace function public.pnz_copia_criador() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.copies (card_id, owner, copy_no, holo, best_ms)
+  select new.id, p.id, 0, true, 0 from public.profiles p where p.username = 'alezin'
+  on conflict do nothing;
+  return new;
+end $$;
+drop trigger if exists pnz_copia_criador on public.cards;
+create trigger pnz_copia_criador after insert on public.cards for each row execute function public.pnz_copia_criador();
+revoke execute on function public.pnz_copia_criador() from public, anon, authenticated;
+
 -- ------------------------------------------------------------------ acesso pela API do site (explícito: funciona mesmo com "Grant API access to new tables" desmarcado)
 grant usage on schema public to anon, authenticated;
 grant select on public.collections, public.cards, public.profiles, public.copies to anon, authenticated;
@@ -331,3 +348,7 @@ on conflict (id) do update set collection_id = excluded.collection_id, num = exc
 
 -- calcula as datas de cada carta a partir do início da coleção
 select public.set_collection_start(id, starts_at) from public.collections;
+-- cópias do criador das cartas que já existem
+insert into public.copies (card_id, owner, copy_no, holo, best_ms)
+select k.id, p.id, 0, true, 0 from public.cards k cross join public.profiles p where p.username = 'alezin'
+on conflict do nothing;

@@ -84,6 +84,7 @@ function renderHoje(){ const d = todayCard(), nx = nextCard(), hc = $('#hCard'),
   const n = triesLeft();
   if (!ST.user){ b.disabled = false; b.textContent = 'CRIAR CONTA PRA JOGAR'; b.onclick = () => go('#criar'); $('#hSub').textContent = 'É grátis. Você ganha 3 tentativas por dia, e o seu nome vai impresso na carta.'; }
   else if (!lc && !mine){ b.disabled = true; b.textContent = 'ESGOTADA'; $('#hSub').textContent = 'Todas as ' + tir(d) + ' cópias já têm dono. Fica de olho na próxima.'; }
+  else if (mine && mine.copy_no === 0){ b.disabled = true; b.textContent = 'CÓPIA DO CRIADOR'; $('#hSub').textContent = 'Essa é sua: cópia do criador, holográfica, 0 ms. Fora da tiragem: as ' + tir(d) + ' cópias ficam pros jogadores.'; }
   else if (!n){ b.disabled = true; b.textContent = 'VOLTE AMANHÃ'; $('#hSub').textContent = 'Suas tentativas de hoje acabaram. Amanhã tem mais 3.'; }
   else { b.disabled = false; b.textContent = mine ? 'MELHORAR MEU TEMPO' : 'FAZER O DESAFIO'; b.onclick = () => openGame(d);
     $('#hSub').textContent = mine ? 'Essa é sua: ' + (mine.copy_no === 0 ? 'cópia do criador' : 'cópia nº ' + pauNum(mine.copy_no)) + (mine.holo ? ', holográfica' : '') + '. Melhor tempo: ' + mine.best_ms + ' ms.' + (mine.holo ? '' : ' Errou por até 5 ms, ela vira holo.') : 'Toque na tela quando o item encostar na água. Erro de até ' + winOf(d) + ' ms e a carta é sua.'; }
@@ -260,7 +261,7 @@ function openViewer(e, c, owner){ if (!e || (!c && !released(e))) return; const 
   $('#vTitle').textContent = c ? e.conq : 'Nº ' + pauNum(e.num) + ' · ???';
   $('#vSub').textContent = c ? (owner && !mine ? '@' + owner + ' · ' : '') + (c.holo && e.tipo !== 'secreta' ? 'holográfica · ' : '') + (c.copy_no === 0 ? 'cópia do criador, fora da tiragem' : 'cópia nº ' + pauNum(c.copy_no) + ' de ' + tir(e)) + ' · toque pra virar'
     : expired(e) ? 'O tempo dessa carta acabou.' : !copiesLeft(e) ? 'Todas as cópias já têm dono.' : 'Você ainda não tem essa carta. Restam ' + copiesLeft(e) + ' cópias.';
-  const canPlay = playable(e) && (!c || mine), b = $('#vPlay'); b.hidden = !canPlay; b.textContent = !ST.user ? 'CRIAR CONTA PRA JOGAR' : mine ? 'MELHORAR MEU TEMPO' : 'FAZER O DESAFIO';
+  const canPlay = playable(e) && (!c || (mine && c.copy_no !== 0)), b = $('#vPlay'); b.hidden = !canPlay; b.textContent = !ST.user ? 'CRIAR CONTA PRA JOGAR' : mine ? 'MELHORAR MEU TEMPO' : 'FAZER O DESAFIO';
   b.onclick = () => { closeViewer(); if (!ST.user) go('#criar'); else openGame(e); };
   $('#vShare').hidden = !mine; $('#vShare').onclick = () => shareCard(e, c, s => { $('#vSub').textContent = s; });
   VW = {e, c, flip: false}; v.hidden = false; document.body.style.overflow = 'hidden'; tilt(0.5, 0.35, true); $('#vClose').focus(); }
