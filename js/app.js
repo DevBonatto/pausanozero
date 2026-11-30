@@ -16,6 +16,8 @@ const expired = e => { const f = endAt(e); return !!f && Date.now() > f; };
 const tir = e => (ST.cat[e.id] || {}).tiragem || pauTiragem(e);
 const issued = e => (ST.cat[e.id] || {}).issued || 0;
 const copiesLeft = e => Math.max(0, tir(e) - issued(e));
+// cópia nº 000 = cópia do criador: fica fora da tiragem e não conta como "descoberta"
+const cpNo = c => c.copy_no === 0 ? 'CRIADOR' : '#' + pauNum(c.copy_no);
 const winOf = e => WIN[e.cat - 1];
 const myCopy = e => ST.me && ST.me.copies ? ST.me.copies.find(c => c.card_id === e.id) || null : null;
 const playable = e => e.tipo !== 'secreta' && released(e) && !expired(e) && (copiesLeft(e) > 0 || !!myCopy(e));
@@ -84,7 +86,7 @@ function renderHoje(){ const d = todayCard(), nx = nextCard(), hc = $('#hCard'),
   else if (!lc && !mine){ b.disabled = true; b.textContent = 'ESGOTADA'; $('#hSub').textContent = 'Todas as ' + tir(d) + ' cópias já têm dono. Fica de olho na próxima.'; }
   else if (!n){ b.disabled = true; b.textContent = 'VOLTE AMANHÃ'; $('#hSub').textContent = 'Suas tentativas de hoje acabaram. Amanhã tem mais 3.'; }
   else { b.disabled = false; b.textContent = mine ? 'MELHORAR MEU TEMPO' : 'FAZER O DESAFIO'; b.onclick = () => openGame(d);
-    $('#hSub').textContent = mine ? 'Essa é sua: cópia nº ' + pauNum(mine.copy_no) + (mine.holo ? ', holográfica' : '') + '. Melhor tempo: ' + mine.best_ms + ' ms.' + (mine.holo ? '' : ' Errou por até 5 ms, ela vira holo.') : 'Toque na tela quando o item encostar na água. Erro de até ' + winOf(d) + ' ms e a carta é sua.'; }
+    $('#hSub').textContent = mine ? 'Essa é sua: ' + (mine.copy_no === 0 ? 'cópia do criador' : 'cópia nº ' + pauNum(mine.copy_no)) + (mine.holo ? ', holográfica' : '') + '. Melhor tempo: ' + mine.best_ms + ' ms.' + (mine.holo ? '' : ' Errou por até 5 ms, ela vira holo.') : 'Toque na tela quando o item encostar na água. Erro de até ' + winOf(d) + ' ms e a carta é sua.'; }
   $('#hNext').textContent = nx ? 'Próxima carta: ' + when(relAt(nx)) + ', junto com o vídeo no @pausanozero.' : 'Todas as cartas da Coleção ' + set.num + ' já saíram.'; }
 
 // ---------------------------------------------------------------- ÁLBUNS: a estante (uma linha por coleção)
@@ -104,7 +106,7 @@ async function openBinder(col, who){ const st = PAU_SETS[col]; if (!st){ go('#al
   const cards = PAU_EPS.filter(e => e.set === col).sort((a, b) => a.num - b.num).concat([SEC]), own = cards.filter(e => cps[e.id] && e.tipo !== 'secreta').length;
   $('#bTitle').innerHTML = (who ? '@' + esc(who) + ' · ' : '') + 'Coleção ' + st.num + ' · ' + esc(pauTitleCase(st.nome)) + '<small>' + own + ' de ' + (cards.length - 1) + ' cartas' + (cps[SEC.id] ? ' + a secreta' : '') + '</small>';
   const pocket = e => { const c = cps[e.id], r = released(e);
-    if (c) return '<div class="pocket"><button class="cardbtn" data-id="' + e.id + '">' + tile(e, {holo: c.holo || e.tipo === 'secreta'}) + '</button><span class="tag">#' + pauNum(c.copy_no) + (c.holo ? ' · HOLO' : '') + '</span></div>';
+    if (c) return '<div class="pocket"><button class="cardbtn" data-id="' + e.id + '">' + tile(e, {holo: c.holo || e.tipo === 'secreta'}) + '</button><span class="tag">' + cpNo(c) + (c.holo ? ' · HOLO' : '') + '</span></div>';
     if (e.tipo === 'secreta') return '<div class="pocket"><span class="slot0 sec"><b>Nº 000</b><small>secreta<br>complete a coleção</small></span></div>';
     if (!r) return '<div class="pocket"><span class="slot0"><b>Nº ' + pauNum(e.num) + '</b><small>' + (relAt(e) ? 'sai ' + dm(relAt(e)) : 'em breve') + '</small></span></div>';
     if (expired(e)) return '<div class="pocket"><span class="slot0 gone"><b>Nº ' + pauNum(e.num) + '</b><small>' + (e.relampago ? 'relâmpago<br>' : 'evento<br>') + 'acabou</small></span></div>';
@@ -173,7 +175,7 @@ function renderInv(){ const p = SHOWN; if (!p) return; document.querySelectorAll
   let cs = p.copies.filter(c => E(c.card_id)); if (ST.invF === 'holo') cs = cs.filter(c => c.holo); else if (ST.invF === 'raras') cs = cs.filter(c => E(c.card_id).cat >= 3); else if (ST.invF === 'desc') cs = cs.filter(c => c.copy_no === 1);
   cs.sort((a, b) => E(b.card_id).cat - E(a.card_id).cat || E(a.card_id).num - E(b.card_id).num);
   const own = ST.user && p.username === ST.user.username;
-  $('#pInv').innerHTML = cs.length ? cs.map(c => { const e = E(c.card_id); return '<button class="cardbtn" data-id="' + e.id + '">' + tile(e, {holo: c.holo || e.tipo === 'secreta'}) + '<span class="cap">Nº ' + pauNum(e.num) + ' · #' + pauNum(c.copy_no) + '</span></button>'; }).join('')
+  $('#pInv').innerHTML = cs.length ? cs.map(c => { const e = E(c.card_id); return '<button class="cardbtn" data-id="' + e.id + '">' + tile(e, {holo: c.holo || e.tipo === 'secreta'}) + '<span class="cap">Nº ' + pauNum(e.num) + ' · ' + cpNo(c) + '</span></button>'; }).join('')
     : '<p class="empty" style="grid-column:1/-1">' + (p.copies.length ? 'Nenhuma carta com esse filtro.' : own ? 'Seu inventário está vazio. A carta de hoje está esperando você na aba Hoje.' : 'Ainda sem cartas.') + '</p>';
   const byId = {}; p.copies.forEach(c => byId[c.card_id] = c);
   $('#pInv').querySelectorAll('.cardbtn').forEach(b => b.onclick = () => openViewer(E(b.dataset.id), byId[b.dataset.id], p.username)); }
@@ -245,7 +247,7 @@ function cardBack(e, c, owner){ const cv = document.createElement('canvas'); cv.
   g.save(); pRR(22, 22, W - 44, H - 44, 30); g.clip(); g.globalAlpha = 0.07; for (let y = 70, r = 0; y < H; y += 96, r++) for (let x = (r % 2)*48 + 50; x < W; x += 96) pLogoIcon(x, y, 20); g.restore();
   pLogoIcon(W/2, 230, 110, 30); pTxt('PAUSA NO ZERO', W/2, 410, 72, '#FFFFFF', {st: 12});
   const t = 'Nº ' + pauNum(e.num) + ' · ' + e.conq; pTxt(t, W/2, 488, pFit(t, 44, W - 120), PAU_Y, {st: 8});
-  const rows = [['CATEGORIA', PAU_CNM[e.cat - 1].toUpperCase()], ['TIRAGEM', e.tipo === 'secreta' ? 'SÓ QUEM COMPLETA' : tir(e) + ' CÓPIAS'], ['CÓPIA', c ? 'Nº ' + pauNum(c.copy_no) + (c.copy_no === 1 ? ' · DESCOBERTA' : '') : '—'],
+  const rows = [['CATEGORIA', PAU_CNM[e.cat - 1].toUpperCase()], ['TIRAGEM', e.tipo === 'secreta' ? 'SÓ QUEM COMPLETA' : tir(e) + ' CÓPIAS'], ['CÓPIA', c ? 'Nº ' + pauNum(c.copy_no) + (c.copy_no === 1 ? ' · DESCOBERTA' : c.copy_no === 0 ? ' · CRIADOR' : '') : '—'],
     ['DONO', owner ? '@' + owner.toUpperCase() : '—'], ['CONQUISTADA EM', c ? new Date(c.at).toLocaleDateString('pt-BR') : '—'], ['MELHOR TEMPO', c && e.tipo !== 'secreta' ? c.best_ms + ' ms' : '—'], ['HOLOGRÁFICA', c && (c.holo || e.tipo === 'secreta') ? 'SIM' : 'NÃO']];
   rows.forEach(([a, b], i) => { const y = 580 + i*66; g.fillStyle = 'rgba(255,255,255,0.06)'; if (i % 2 === 0) g.fillRect(60, y - 30, W - 120, 60); pTxt(a, 90, y, 28, PAU_LIL, {al: 'left', w: '700', ls: 2}); pTxt(b, W - 90, y, pFit(b, 34, 400), '#FFFFFF', {al: 'right'}); });
   pTxt('COLEÇÃO ' + st.num + ' · ' + st.nome, W/2, H - 70, 28, PAU_LIL, {w: '700', ls: 3});
@@ -256,7 +258,7 @@ function openViewer(e, c, owner){ if (!e || (!c && !released(e))) return; const 
   $('#vFront').src = pauCardImage(withOwner(e, c, owner), 0.8).toDataURL('image/png'); $('#vFront').alt = c ? 'Carta ' + e.conq : 'Carta ainda não conquistada';
   $('#vBack').src = c ? cardBack(e, c, owner).toDataURL('image/png') : ''; $('#card3d').classList.toggle('locked', !c); $('#card3d').classList.toggle('holo', !!(c && (c.holo || e.tipo === 'especial' || e.tipo === 'secreta')));
   $('#vTitle').textContent = c ? e.conq : 'Nº ' + pauNum(e.num) + ' · ???';
-  $('#vSub').textContent = c ? (owner && !mine ? '@' + owner + ' · ' : '') + (c.holo && e.tipo !== 'secreta' ? 'holográfica · ' : '') + 'cópia nº ' + pauNum(c.copy_no) + ' de ' + tir(e) + ' · toque pra virar'
+  $('#vSub').textContent = c ? (owner && !mine ? '@' + owner + ' · ' : '') + (c.holo && e.tipo !== 'secreta' ? 'holográfica · ' : '') + (c.copy_no === 0 ? 'cópia do criador, fora da tiragem' : 'cópia nº ' + pauNum(c.copy_no) + ' de ' + tir(e)) + ' · toque pra virar'
     : expired(e) ? 'O tempo dessa carta acabou.' : !copiesLeft(e) ? 'Todas as cópias já têm dono.' : 'Você ainda não tem essa carta. Restam ' + copiesLeft(e) + ' cópias.';
   const canPlay = playable(e) && (!c || mine), b = $('#vPlay'); b.hidden = !canPlay; b.textContent = !ST.user ? 'CRIAR CONTA PRA JOGAR' : mine ? 'MELHORAR MEU TEMPO' : 'FAZER O DESAFIO';
   b.onclick = () => { closeViewer(); if (!ST.user) go('#criar'); else openGame(e); };

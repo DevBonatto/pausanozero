@@ -249,13 +249,13 @@ $$;
 create or replace function public.feed(p_limit int default 30) returns table (username text, avatar jsonb, card_id text, copy_no int, holo boolean, created_at timestamptz)
 language sql stable security definer set search_path = public as $$
   select p.username, p.avatar, c.card_id, c.copy_no, c.holo, c.created_at
-  from public.copies c join public.profiles p on p.id = c.owner order by c.created_at desc limit least(greatest(p_limit, 1), 100)
+  from public.copies c join public.profiles p on p.id = c.owner where c.copy_no > 0 order by c.created_at desc limit least(greatest(p_limit, 1), 100)
 $$;
 
 create or replace function public.ranking(p_limit int default 50) returns table (username text, avatar jsonb, xp int, level int, cards bigint, holos bigint)
 language sql stable security definer set search_path = public as $$
   select p.username, p.avatar, p.xp, public.pnz_level(p.xp), count(c.id), count(c.id) filter (where c.holo)
-  from public.profiles p left join public.copies c on c.owner = p.id
+  from public.profiles p left join public.copies c on c.owner = p.id and c.copy_no > 0
   group by p.id order by p.xp desc, count(c.id) desc, p.created_at limit least(greatest(p_limit, 1), 100)
 $$;
 

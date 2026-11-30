@@ -60,20 +60,20 @@ function pauTexts(ep){ const T = pauTimes(ep), cn = PAU_CNM[ep.cat - 1], o = PAU
       ['Comentário fixado', 'Quantas cartas você já cravou? 👇 Manda o print da ' + carta]]},
     yt: {name: 'YouTube Shorts', tip: 'Em Público, marque "Não é conteúdo para crianças".', fields: [
       ['Título', ttl + ' ' + o.e + ' Duvido cravar 0 ms #shorts'],
-      ['Descrição', tag + 'Carta colecionável Nº ' + pauNum(ep.num) + ' · categoria ' + cn + ' · ponteiro de ' + tf + ' s até o zero.\nToca na tela pra pausar no quadro exato em que ' + o.o + ' encosta na água. Se acertar, aparece a carta ' + carta + '. Printa e guarda na sua coleção!\n\n#shorts #cartas #desafio'],
+      ['Descrição', tag + 'Carta colecionável Nº ' + pauNum(ep.num) + ' · categoria ' + cn + ' · ponteiro de ' + tf + ' s até o zero.\nToca na tela pra pausar no quadro exato em que ' + o.o + (ep.plural ? ' encostam' : ' encosta') + ' na água. Se acertar, aparece a carta ' + carta + '. Printa e guarda na sua coleção!\n\n#shorts #cartas #desafio'],
       ['Comentário fixado', 'Quantas cartas você já tem? 👇 Próxima: ' + prox]]} };
-  const linha = 'Carta Nº ' + pauNum(ep.num) + ' · ' + cn + ' · Coleção ' + set.num + ' (' + pauTitleCase(set.nome) + ')' + ed;
+  const linha = cn + ' · Coleção ' + set.num + ' (' + pauTitleCase(set.nome) + ')' + ed, nn = 'Nº ' + pauNum(ep.num), trq = T.D.tricks.length ? '⚠️ ' + (T.D.tricks.length > 1 ? 'Truques: ' : 'Truque: ') + T.D.tricks.map(pauTitleCase).join(' + ') + '\n' : '';
   return {
-    ig: {name: 'Instagram', tip: 'Poste como Reels, com o som original, e fixe o comentário. Não corte nem acelere o vídeo: a carta só aparece no quadro exato.', fields: [
-      ['Legenda', ttl + ' ' + o.e + '⏸️\n' + tag + linha + '\n\n🃏 Só existem ' + tir + ' cópias dessa carta. Pegue a sua no site: faça o desafio (link na bio), 3 tentativas por dia.\n⏸️ Treina aqui no vídeo: tenta pausar no 0 ms.\n\n#pausanozero #cartas #colecao #desafio #reflexo'],
-      ['Comentário fixado', '🃏 ' + tir + ' cópias da Nº ' + pauNum(ep.num) + ' ' + carta + ' liberadas agora no site (link na bio). Quando acabar, acabou 👇 Já pegou a sua?']]},
+    ig: {name: 'Instagram', tip: 'Poste como Reels (só na aba Reels), com o som original, e fixe o comentário. Não corte nem acelere o vídeo: a carta só aparece no quadro exato.', fields: [
+      ['Legenda', '🃏 CARTA ' + nn + ' · ' + ep.conq + ' · só ' + tir + ' cópias\n' + ttl + ' ' + o.e + '⏸️\n' + tag + linha + '\n' + trq + '\n👉 Pegue a sua de verdade em ' + PAU_URL + ' (link na bio): crie sua conta e faça o desafio. 3 tentativas por dia.\nQuando as ' + tir + ' cópias acabarem, acabou.\n⏸️ Treina aqui no vídeo: tenta pausar no 0 ms.\n\n#pausanozero #cartas #colecao #desafio #reflexo'],
+      ['Comentário fixado', '🃏 ' + tir + ' cópias da carta ' + nn + ' ' + carta + ' liberadas agora em ' + PAU_URL + ' (link na bio). Quando acabar, acabou 👇 Já pegou a sua?']]},
     tt: {name: 'TikTok', tip: 'Fixe o comentário logo depois de postar. Não use o editor do app pra cortar ou acelerar.', fields: [
-      ['Legenda', ttl + ' ' + o.e + '⏸️ ' + tag.replace('\n', ' · ') + 'Só existem ' + tir + ' cópias da carta ' + carta + '. Faça o desafio no site (link no perfil) e pegue a sua. Quando acabar, acabou 👀 #pausanozero #cartas #desafio #reflexo #fy'],
-      ['Comentário fixado', '🃏 ' + tir + ' cópias da Nº ' + pauNum(ep.num) + ' liberadas no site (link no perfil). Já pegou a sua? 👇']]},
+      ['Legenda', '🃏 Carta ' + nn + ' ' + carta + ': só ' + tir + ' cópias! ' + ttl + ' ' + o.e + '⏸️ ' + tag.replace(/\n/g, ' · ') + 'Pegue a sua em ' + PAU_URL + ' (link no perfil): 3 tentativas por dia. Quando acabar, acabou 👀 #pausanozero #cartas #desafio #reflexo #fy'],
+      ['Comentário fixado', '🃏 ' + tir + ' cópias da carta ' + nn + ' liberadas em ' + PAU_URL + ' (link no perfil). Já pegou a sua? 👇']]},
     yt: {name: 'YouTube Shorts', tip: 'Em Público, marque "Não é conteúdo para crianças". No YouTube o link vai na descrição.', fields: [
-      ['Título', ttl + ' ' + o.e + ' Só ' + tir + ' cópias dessa carta #shorts'],
-      ['Descrição', tag + linha + '\nSó existem ' + tir + ' cópias. Pegue a sua no site: ' + PAU_URL + ' (3 tentativas por dia).\nTreina aqui: toca na tela pra pausar no quadro exato em que ' + o.o + ' encosta na água. A carta de verdade você pega no site.\n\n#shorts #cartas #desafio'],
-      ['Comentário fixado', '🃏 ' + tir + ' cópias da Nº ' + pauNum(ep.num) + ' em ' + PAU_URL + '. Quando acabar, acabou. Já pegou a sua? 👇']]}
+      ['Título', 'Carta ' + nn + ': só ' + tir + ' cópias 🃏 ' + ttl + ' ' + o.e + ' #shorts'],
+      ['Descrição', '🃏 Carta ' + nn + ' · ' + pauTitleCase(ep.conq) + ' · só ' + tir + ' cópias\n' + tag + linha + '\n' + trq + '\nPegue a sua de verdade em https://' + PAU_URL + ' : crie sua conta e faça o desafio (3 tentativas por dia). Quando acabar, acabou.\nTreina aqui: toca na tela pra pausar no quadro exato em que ' + o.o + (ep.plural ? ' encostam' : ' encosta') + ' na água.\n\n#shorts #cartas #desafio'],
+      ['Comentário fixado', '🃏 ' + tir + ' cópias da carta ' + nn + ' em ' + PAU_URL + '. Quando acabar, acabou. Já pegou a sua? 👇']]}
   }; }
 const pauColecaoNova = () => Object.values(PAU_SETS).sort((a, b) => b.num - a.num)[0];
 const PAU_KIT = {name: 'Pausa no Zero ⏸️ Cartas raras', bio: '🃏 Cartas colecionáveis REAIS · tiragem limitada\n⏸️ Pause na hora H e a carta é sua\n✨ Quase no zero? Vira HOLO\n👇 Jogue grátis e monte seu álbum'};
