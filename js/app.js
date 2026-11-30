@@ -1,0 +1,351 @@
+// ======================= PAUSA NO ZERO · o site (pausanozero.com.br) =======================
+// Abas: Hoje (a carta do dia e o desafio), Álbuns (um fichário por coleção), Comunidade (feed, ranking, busca), Perfil (boneco, nível, destaques, inventário).
+// Toda regra que vale carta (tentativas, tiragem, número da cópia, holo, XP) é decidida no servidor; aqui é só a tela.
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const WIN = [60, 50, 40, 30, 22, 15], SEC = PAU_SECRETAS.ban, ALL = PAU_EPS.concat([SEC]);
+const E = id => ALL.find(e => e.id === id);
+const ST = {user: null, me: null, day: null, cat: {}, firsts: {}, other: null, view: 'hoje', feedTab: 'feed', invF: 'todas'};
+const VIEWS = {hoje: 'vHoje', albuns: 'vAlbuns', comunidade: 'vComu', perfil: 'vPerfil'};
+
+// ---------------------------------------------------------------- as cartas: datas e cópias vêm do servidor
+const relAt = e => { const c = ST.cat[e.id]; if (c) return c.release_at ? Date.parse(c.release_at) : null; return e.tipo === 'secreta' ? null : Date.parse(e.lanc); };
+const endAt = e => { const c = ST.cat[e.id]; return c && c.ends_at ? Date.parse(c.ends_at) : null; };
+const released = e => { const r = relAt(e); return r !== null && Date.now() >= r; };
+const expired = e => { const f = endAt(e); return !!f && Date.now() > f; };
+const tir = e => (ST.cat[e.id] || {}).tiragem || pauTiragem(e);
+const issued = e => (ST.cat[e.id] || {}).issued || 0;
+const copiesLeft = e => Math.max(0, tir(e) - issued(e));
+const winOf = e => WIN[e.cat - 1];
+const myCopy = e => ST.me && ST.me.copies ? ST.me.copies.find(c => c.card_id === e.id) || null : null;
+const playable = e => e.tipo !== 'secreta' && released(e) && !expired(e) && (copiesLeft(e) > 0 || !!myCopy(e));
+const todayCard = () => { const l = PAU_EPS.filter(e => released(e) && !expired(e)); return l[l.length - 1] || PAU_EPS.filter(released).slice(-1)[0] || null; };
+const nextCard = () => PAU_EPS.filter(e => !released(e) && relAt(e) !== null).sort((a, b) => relAt(a) - relAt(b))[0] || null;
+const setOf = id => PAU_SETS[id] || {num: 1, nome: ''};
+const titleOf = e => 'Pause quando ' + (PAU_OBJ[e.obj] ? PAU_OBJ[e.obj].o : e.nome.toLowerCase()) + (e.plural ? ' caírem' : ' cair') + ' na privada';
+const thumb = e => 'cards/' + e.id + '.webp';
+const gem = C => { const [nm, c, c2] = PAU_CATS[C - 1]; return '<i class="gem" style="background:linear-gradient(135deg,#fff,' + c + ' 30%,' + c2 + ')"></i>'; };
+const tile = (e, o={}) => '<span class="tile' + (o.lock ? ' lock' : '') + (o.holo ? ' h' : '') + '"><img loading="lazy" decoding="async" src="' + thumb(e) + '" alt="' + (o.lock ? 'Carta ainda não conquistada' : 'Carta ' + esc(e.conq)) + '">' + (o.lock ? '<em>?</em>' : '') + '</span>';
+const avURL = p => pnzAvatarURL(p && p.avatar, p && p.username, p && p.level !== undefined ? p.level : pnzLevel((p && p.xp) || 0));
+const hh = d => String(d.getHours()).padStart(2, '0') + 'h' + (d.getMinutes() ? String(d.getMinutes()).padStart(2, '0') : '');
+function when(t){ const d = new Date(t), n = new Date(), tm = new Date(n); tm.setDate(n.getDate() + 1); const same = (a, b) => a.toDateString() === b.toDateString();
+  return same(d, n) ? 'hoje às ' + hh(d) : same(d, tm) ? 'amanhã às ' + hh(d) : String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' às ' + hh(d); }
+const dm = t => { const d = new Date(t); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0'); };
+function ago(t){ const s = (Date.now() - Date.parse(t))/1000; if (s < 60) return 'agora'; if (s < 3600) return 'há ' + Math.floor(s/60) + ' min'; if (s < 86400) return 'há ' + Math.floor(s/3600) + ' h'; const d = Math.floor(s/86400); return 'há ' + d + (d === 1 ? ' dia' : ' dias'); }
+function left(t){ const m = Math.max(0, Math.round((t - Date.now())/60000)); return m >= 60 ? Math.floor(m/60) + 'h' + String(m % 60).padStart(2, '0') : m + ' min'; }
+function toast(s, ms=2600){ const t = $('#toast'); t.textContent = s; t.hidden = false; clearTimeout(toast.k); toast.k = setTimeout(() => t.hidden = true, ms); }
+const soundOn = () => { try { return localStorage.getItem('pnz-som') !== '0'; } catch(e){ return true; } };
+
+// ---------------------------------------------------------------- dados
+async function loadCatalog(){ const c = await API.catalog(); ST.cat = {}; c.cards.forEach(r => { ST.cat[r.id] = r; const e = E(r.id); if (e) e.tiragem = r.tiragem; }); ST.firsts = c.firsts || {}; }
+async function loadMe(){ if (!ST.user){ ST.me = null; ST.day = null; return; } try { const [p, d] = await Promise.all([API.player(ST.user.username), API.day()]); ST.me = p; ST.day = d; } catch(e){ toast(PNZ_ERR.rede); } }
+const triesLeft = () => ST.day ? ST.day.left : 0;
+
+// ---------------------------------------------------------------- navegação (o endereço guarda a tela: #hoje, #albuns, #u/nome, #album/ban...)
+function go(h){ if (location.hash === h) route(); else location.hash = h; }
+function showView(v){ ST.view = v; Object.entries(VIEWS).forEach(([k, id]) => $('#' + id).hidden = k !== v);
+  const other = v === 'perfil' && ST.other && !(ST.user && ST.other === ST.user.username);
+  document.querySelectorAll('#nav a').forEach(a => { if (a.dataset.v === v && !other) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }); }
+function route(){ const h = decodeURIComponent(location.hash.replace(/^#\/?/, '')); $('#auth').hidden = true; $('#edit').hidden = true;
+  if (h.startsWith('album/')){ const [, col, who] = h.split('/'); if (!['albuns', 'perfil'].includes(ST.view)){ showView('albuns'); renderAlbuns(); } openBinder(col, who || null); return; }
+  closeBinder();
+  if (h === 'entrar' || h === 'criar'){ if ($('#game').hidden){ showView(ST.view); render(ST.view); } openAuth(h); return; }
+  if (h.startsWith('u/')){ ST.other = h.slice(2).toLowerCase(); showView('perfil'); renderPerfil(); window.scrollTo(0, 0); return; }
+  ST.other = null; const v = VIEWS[h] ? h : 'hoje'; showView(v); render(v); window.scrollTo(0, 0); }
+function render(v){ renderWho(); if (v === 'hoje') renderHoje(); else if (v === 'albuns') renderAlbuns(); else if (v === 'comunidade') renderComu(); else if (v === 'perfil') renderPerfil(); }
+window.addEventListener('hashchange', route);
+
+// ---------------------------------------------------------------- topo: tentativas + seu boneco (ou "Entrar")
+function renderWho(){ const w = $('#who');
+  if (!ST.user){ w.innerHTML = '<a class="btn sm" href="#entrar">Entrar</a>'; return; }
+  const n = triesLeft(), me = ST.me || ST.user;
+  w.innerHTML = '<span class="dots" aria-hidden="true">' + [0, 1, 2].map(i => '<i class="' + (i < Math.min(n, 3) ? 'on' : '') + '"></i>').join('') + '</span><b>' + n + '</b>' + (n === 1 ? ' tentativa' : ' tentativas') +
+    '<a class="mini" href="#perfil" aria-label="Seu perfil"><img alt="" src="' + avURL(me) + '"></a>'; }
+
+// ---------------------------------------------------------------- HOJE
+function renderHoje(){ const d = todayCard(), nx = nextCard(), hc = $('#hCard'), b = $('#hPlay');
+  $('#hHow').hidden = !!ST.user && !!ST.me && ST.me.copies.length > 0;
+  if (!d){ const f = PAU_EPS[0]; $('#hEye').textContent = 'A primeira carta';
+    hc.innerHTML = '<span class="slot0" style="width:100%;aspect-ratio:864/1194"><b>Nº 001</b><small>sai ' + (relAt(f) ? when(relAt(f)) : 'em breve') + '</small></span>'; hc.onclick = null;
+    $('#hDisc').innerHTML = ''; $('#hTitle').textContent = 'A Coleção 1 começa logo'; $('#hChips').innerHTML = '<span class="chip hot">1ª edição · tiragem limitada</span><span class="chip">' + PAU_EPS.length + ' cartas</span>';
+    b.disabled = !!ST.user; b.textContent = ST.user ? 'SAI ' + (relAt(f) ? when(relAt(f)).toUpperCase() : 'EM BREVE') : 'CRIAR CONTA'; b.onclick = () => go('#criar');
+    $('#hSub').textContent = ST.user ? 'Sua conta está pronta. Volte quando a carta sair: cada carta tem cópias limitadas.' : 'Crie sua conta agora pra estar pronto quando a primeira carta sair.';
+    $('#hNext').textContent = relAt(f) ? 'Faltam ' + left(relAt(f)) + '.' : ''; return; }
+  const mine = myCopy(d), lc = copiesLeft(d), set = setOf(d.set), fst = ST.firsts[d.id];
+  $('#hEye').textContent = released(d) && Date.now() - relAt(d) < 864e5 ? 'Carta de hoje' : 'Última carta';
+  hc.innerHTML = tile(d, {lock: !mine, holo: mine && mine.holo}); hc.onclick = () => openViewer(d, mine, mine ? ST.user.username : null);
+  $('#hDisc').innerHTML = fst ? '<a class="disc" href="#u/' + encodeURIComponent(fst) + '"><img alt="" src="' + pnzAvatarURL(null, fst, 1) + '">Descoberta por <b>@' + esc(fst) + '</b></a>' : '';
+  $('#hTitle').textContent = titleOf(d);
+  $('#hChips').innerHTML = '<span class="chip">' + gem(d.cat) + PAU_CNM[d.cat - 1] + '</span><span class="chip hot">' + (lc ? 'restam ' + lc + ' de ' + tir(d) : 'esgotada') + '</span><span class="chip">Nº ' + pauNum(d.num) + (set.num === 1 ? ' · 1ª edição' : '') + '</span>' +
+    (d.relampago && endAt(d) ? '<span class="chip zap">⚡ some em ' + left(endAt(d)) + '</span>' : d.tipo === 'evento' && endAt(d) ? '<span class="chip zap">🎄 até ' + dm(endAt(d) - 1) + '</span>' : d.tipo === 'especial' ? '<span class="chip zap">✨ especial</span>' : '');
+  const n = triesLeft();
+  if (!ST.user){ b.disabled = false; b.textContent = 'CRIAR CONTA PRA JOGAR'; b.onclick = () => go('#criar'); $('#hSub').textContent = 'É grátis. Você ganha 3 tentativas por dia, e o seu nome vai impresso na carta.'; }
+  else if (!lc && !mine){ b.disabled = true; b.textContent = 'ESGOTADA'; $('#hSub').textContent = 'Todas as ' + tir(d) + ' cópias já têm dono. Fica de olho na próxima.'; }
+  else if (!n){ b.disabled = true; b.textContent = 'VOLTE AMANHÃ'; $('#hSub').textContent = 'Suas tentativas de hoje acabaram. Amanhã tem mais 3.'; }
+  else { b.disabled = false; b.textContent = mine ? 'MELHORAR MEU TEMPO' : 'FAZER O DESAFIO'; b.onclick = () => openGame(d);
+    $('#hSub').textContent = mine ? 'Essa é sua: cópia nº ' + pauNum(mine.copy_no) + (mine.holo ? ', holográfica' : '') + '. Melhor tempo: ' + mine.best_ms + ' ms.' + (mine.holo ? '' : ' Errou por até 5 ms, ela vira holo.') : 'Toque na tela quando o item encostar na água. Erro de até ' + winOf(d) + ' ms e a carta é sua.'; }
+  $('#hNext').textContent = nx ? 'Próxima carta: ' + when(relAt(nx)) + ', junto com o vídeo no @pausanozero.' : 'Todas as cartas da Coleção ' + set.num + ' já saíram.'; }
+
+// ---------------------------------------------------------------- ÁLBUNS: a estante (uma linha por coleção)
+function renderAlbuns(){ const html = Object.entries(PAU_SETS).map(([id, st]) => { const cards = PAU_EPS.filter(e => e.set === id), own = cards.filter(myCopy), ho = own.filter(e => myCopy(e).holo).length;
+    return '<button class="srow" data-col="' + id + '"><span class="cover"><svg class="mk" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" fill="#FFD21E" stroke="#07040F" stroke-width="4"/><circle cx="20" cy="20" r="10" fill="#07040F"/><rect x="15.5" y="15" width="3" height="10" rx="1" fill="#FFD21E"/><rect x="21.5" y="15" width="3" height="10" rx="1" fill="#FFD21E"/></svg><b>COLEÇÃO ' + st.num + '</b><strong>' + esc(st.nome) + '</strong></span>' +
+      '<span class="sinfo"><h4>Coleção ' + st.num + ' · ' + esc(pauTitleCase(st.nome)) + '</h4><p>' + own.length + ' de ' + cards.length + ' cartas' + (ho ? ' · ' + ho + ' holo' : '') + (st.num === 1 ? ' · 1ª edição' : '') + '</p><span class="bar" style="display:block"><i style="width:' + Math.round(100*own.length/cards.length) + '%"></i></span>' +
+      '<span class="strip">' + cards.map(e => { const c = myCopy(e); return '<span class="' + (c ? (c.holo ? 'on ho' : 'on') : '') + '"></span>'; }).join('') + '</span></span></button>'; }).join('') +
+    '<div class="srow off" aria-disabled="true"><span class="cover soon"><b>COLEÇÃO 2</b><strong>?</strong></span><span class="sinfo"><h4>Coleção 2</h4><p>Um cenário novo. Em breve.</p></span></div>';
+  $('#shelf').innerHTML = html; $('#shelf').querySelectorAll('button.srow').forEach(b => b.onclick = () => go('#album/' + b.dataset.col)); }
+
+// o fichário: páginas de 9 bolsos (3×3), vira pro lado; abre com a capa girando
+let BIND = null;
+async function openBinder(col, who){ const st = PAU_SETS[col]; if (!st){ go('#albuns'); return; }
+  let p = null; if (who){ try { p = await API.player(who); } catch(e){} if (!p){ toast('Jogador não encontrado.'); go('#comunidade'); return; } }
+  else if (ST.me) p = ST.me;
+  const owner = who || (ST.user && ST.user.username), cps = {}; (p ? p.copies : []).forEach(c => cps[c.card_id] = c);
+  const cards = PAU_EPS.filter(e => e.set === col).sort((a, b) => a.num - b.num).concat([SEC]), own = cards.filter(e => cps[e.id] && e.tipo !== 'secreta').length;
+  $('#bTitle').innerHTML = (who ? '@' + esc(who) + ' · ' : '') + 'Coleção ' + st.num + ' · ' + esc(pauTitleCase(st.nome)) + '<small>' + own + ' de ' + (cards.length - 1) + ' cartas' + (cps[SEC.id] ? ' + a secreta' : '') + '</small>';
+  const pocket = e => { const c = cps[e.id], r = released(e);
+    if (c) return '<div class="pocket"><button class="cardbtn" data-id="' + e.id + '">' + tile(e, {holo: c.holo || e.tipo === 'secreta'}) + '</button><span class="tag">#' + pauNum(c.copy_no) + (c.holo ? ' · HOLO' : '') + '</span></div>';
+    if (e.tipo === 'secreta') return '<div class="pocket"><span class="slot0 sec"><b>Nº 000</b><small>secreta<br>complete a coleção</small></span></div>';
+    if (!r) return '<div class="pocket"><span class="slot0"><b>Nº ' + pauNum(e.num) + '</b><small>' + (relAt(e) ? 'sai ' + dm(relAt(e)) : 'em breve') + '</small></span></div>';
+    if (expired(e)) return '<div class="pocket"><span class="slot0 gone"><b>Nº ' + pauNum(e.num) + '</b><small>' + (e.relampago ? 'relâmpago<br>' : 'evento<br>') + 'acabou</small></span></div>';
+    if (!copiesLeft(e)) return '<div class="pocket"><span class="slot0 gone"><b>Nº ' + pauNum(e.num) + '</b><small>esgotada</small></span></div>';
+    return '<div class="pocket"><button class="cardbtn" data-id="' + e.id + '">' + tile(e, {lock: true}) + '</button><span class="tag">Nº ' + pauNum(e.num) + '</span></div>'; };
+  const pages = []; for (let i = 0; i < cards.length; i += 9) pages.push(cards.slice(i, i + 9));
+  $('#bPages').innerHTML = pages.map(pg => '<div class="bpage"><div class="sheet3">' + pg.map(pocket).join('') + '<div class="pocket"></div>'.repeat(9 - pg.length) + '</div></div>').join('');
+  $('#bDots').innerHTML = pages.map((_, i) => '<i class="' + (i ? '' : 'on') + '"></i>').join('');
+  $('#bPages').querySelectorAll('.cardbtn').forEach(b => b.onclick = () => { const e = E(b.dataset.id); openViewer(e, cps[e.id] || null, cps[e.id] ? owner : null); });
+  BIND = {col, who, pages: pages.length}; fitSheets();
+  const first = $('#binder').hidden; $('#binder').hidden = false; document.body.style.overflow = 'hidden'; fitSheets(); $('#bPages').scrollLeft = 0;
+  const cv = $('#bCover'); if (first){ cv.innerHTML = '<svg class="mk" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="17" fill="#FFD21E" stroke="#07040F" stroke-width="4"/><circle cx="20" cy="20" r="10" fill="#07040F"/><rect x="15.5" y="15" width="3" height="10" rx="1" fill="#FFD21E"/><rect x="21.5" y="15" width="3" height="10" rx="1" fill="#FFD21E"/></svg><b>COLEÇÃO ' + st.num + '</b><strong>' + esc(st.nome) + '</strong>';
+    cv.hidden = false; cv.classList.remove('open'); void cv.offsetWidth; setTimeout(() => cv.classList.add('open'), matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 350); setTimeout(() => cv.hidden = true, 1300); }
+  $('#bBack').focus({preventScroll: true}); }
+// a folha do fichário mantém a proporção e cabe inteira na tela (3 colunas sempre visíveis)
+function fitSheets(){ const bk = document.querySelector('.bbook'); if (!bk || $('#binder').hidden) return; const W = bk.clientWidth - 8, H = bk.clientHeight - 10, r = 3.25/4.25, w = Math.floor(Math.min(W, H*r)), h = Math.floor(w/r);
+  document.querySelectorAll('.sheet3').forEach(s => { s.style.width = w + 'px'; s.style.height = h + 'px'; }); }
+window.addEventListener('resize', fitSheets);
+function closeBinder(){ if ($('#binder').hidden) return; $('#binder').hidden = true; document.body.style.overflow = ''; BIND = null; }
+$('#bBack').onclick = () => { if (BIND && BIND.who) go('#u/' + BIND.who); else go(ST.view === 'perfil' ? '#perfil' : '#albuns'); };
+const bpg = () => Math.round($('#bPages').scrollLeft / Math.max(1, $('#bPages').clientWidth));
+$('#bPages').addEventListener('scroll', () => { const k = bpg(); $('#bDots').querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', i === k)); }, {passive: true});
+const bturn = d => { const el = $('#bPages'); el.scrollTo({left: (bpg() + d)*el.clientWidth, behavior: 'smooth'}); };
+$('#bPrev').onclick = () => bturn(-1); $('#bNext').onclick = () => bturn(1);
+document.addEventListener('keydown', ev => { if ($('#binder').hidden || !$('#viewer').hidden) return; if (ev.key === 'ArrowRight') bturn(1); else if (ev.key === 'ArrowLeft') bturn(-1); else if (ev.key === 'Escape') $('#bBack').click(); });
+
+// ---------------------------------------------------------------- COMUNIDADE: o que está acontecendo, o ranking e a busca
+let CACHE = {};
+async function renderComu(){ const L = $('#cList'); $('#cFeed').setAttribute('aria-selected', ST.feedTab === 'feed'); $('#cRank').setAttribute('aria-selected', ST.feedTab === 'rank');
+  const key = ST.feedTab, fresh = CACHE[key] && Date.now() - CACHE[key].t < 30000;
+  if (!fresh) L.innerHTML = '<p class="empty"><span class="spin"></span></p>';
+  try { const rows = fresh ? CACHE[key].rows : (key === 'feed' ? await API.feed() : await API.ranking()); CACHE[key] = {t: fresh ? CACHE[key].t : Date.now(), rows}; if (ST.feedTab !== key) return;
+    if (!rows.length){ L.innerHTML = '<p class="empty">' + (key === 'feed' ? 'Ninguém pegou carta ainda. Seja o primeiro e o seu nome fica como "descoberta por".' : 'O ranking começa quando a primeira carta sair.') + '</p>'; return; }
+    L.innerHTML = key === 'feed' ? rows.map(r => { const e = E(r.card_id); if (!e) return ''; const first = r.copy_no === 1;
+      return '<a class="item' + (first ? ' first' : '') + '" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, 99) + '"><span class="tx"><b>@' + esc(r.username) + '</b> ' + (first ? '<b style="color:var(--yellow)">descobriu</b>' : 'pegou a cópia ' + pauNum(r.copy_no) + ' de') + ' <b>' + esc(pauTitleCase(e.conq)) + '</b>' + (r.holo ? ' <i class="holo">HOLO</i>' : '') +
+        '<small>' + gem(e.cat) + PAU_CNM[e.cat - 1] + ' · ' + ago(r.created_at) + '</small></span><span class="th">' + tile(e, {holo: r.holo}) + '</span></a>'; }).join('')
+      : rows.map((r, i) => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><span class="pos' + (i < 3 ? ' p' + (i + 1) : '') + '">' + (i + 1) + '</span><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx"><b>@' + esc(r.username) + '</b> <span class="lvl">NÍV ' + r.level + '</span><small>' + r.cards + (r.cards === 1 ? ' carta' : ' cartas') + (r.holos ? ' · ' + r.holos + ' holo' : '') + '</small></span><span class="num">' + r.xp + '<small>XP</small></span></a>').join('');
+  } catch(e){ L.innerHTML = '<p class="empty">' + PNZ_ERR.rede + '</p>'; } }
+$('#cFeed').onclick = () => { ST.feedTab = 'feed'; renderComu(); }; $('#cRank').onclick = () => { ST.feedTab = 'rank'; renderComu(); };
+$('#sForm').onsubmit = async ev => { ev.preventDefault(); const q = $('#sQ').value.trim().replace(/^@+/, '').toLowerCase(); if (q.length < 1) return; const L = $('#cList'); L.innerHTML = '<p class="empty"><span class="spin"></span></p>';
+  try { const rows = await API.search(q); L.innerHTML = rows.length ? rows.map(r => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx"><b>@' + esc(r.username) + '</b> <span class="lvl">NÍV ' + r.level + '</span></span><span class="num">' + r.xp + '<small>XP</small></span></a>').join('') : '<p class="empty">Ninguém com esse nome.</p>'; } catch(e){ L.innerHTML = '<p class="empty">' + PNZ_ERR.rede + '</p>'; } };
+
+// ---------------------------------------------------------------- PERFIL (o seu ou de outro jogador): boneco, nível, descrição, destaques, inventário
+let SHOWN = null;
+async function renderPerfil(){ const own = !ST.other || (ST.user && ST.other === ST.user.username);
+  if (own && !ST.user){ $('#pGuest').hidden = false; $('#pBox').hidden = true; return; }
+  $('#pGuest').hidden = true; let p = own ? ST.me : null;
+  if (!p){ $('#pBox').hidden = false; $('#pName').textContent = '…'; try { p = await API.player(own ? ST.user.username : ST.other); } catch(e){} if (!p){ $('#pBox').hidden = true; $('#pGuest').hidden = true; toast('Jogador não encontrado.'); return; } if (own) ST.me = p; }
+  SHOWN = p; $('#pBox').hidden = false; $('#pOwn').hidden = !own;
+  const L = p.level, x0 = pnzLevelXp(L), x1 = pnzLevelXp(L + 1);
+  $('#pAva').src = avURL(p); $('#pAva').alt = 'Boneco de @' + p.username; $('#pName').textContent = '@' + p.username;
+  $('#pLvl').innerHTML = '<span class="lvl">NÍVEL ' + L + '</span>'; $('#pXp').textContent = p.xp + ' / ' + x1 + ' XP'; $('#pXpBar').style.width = Math.round(100*(p.xp - x0)/(x1 - x0)) + '%';
+  $('#pBio').textContent = p.bio || (own ? 'Sem descrição ainda. Toque em "Editar perfil".' : 'Sem descrição.'); $('#pBio').classList.toggle('none', !p.bio);
+  const url = location.origin + location.pathname + '#u/' + p.username;
+  $('#pActs').innerHTML = (own ? '<button class="btn" id="pEdit">Editar perfil</button>' : '') + '<a class="btn" href="#album/ban' + (own ? '' : '/' + encodeURIComponent(p.username)) + '">Ver álbum</a><button class="btn" id="pShare">Compartilhar</button>';
+  if (own) $('#pEdit').onclick = openEdit;
+  $('#pShare').onclick = async () => { try { if (navigator.share){ await navigator.share({title: '@' + p.username + ' no Pausa no Zero', url}); return; } } catch(e){ if (e && e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(url); toast('Link do perfil copiado.'); } catch(e){ toast(url, 5000); } };
+  const cs = p.copies, normal = cs.filter(c => E(c.card_id) && E(c.card_id).tipo !== 'secreta'), bests = normal.map(c => c.best_ms);
+  $('#sCards').textContent = cs.length; $('#sHolo').textContent = cs.filter(c => c.holo).length; $('#sBest').textContent = bests.length ? Math.min(...bests) : '—'; $('#sStreak').textContent = p.streak || 0;
+  const byId = {}; cs.forEach(c => byId[c.card_id] = c); const feat = (p.featured || []).filter(id => byId[id] && E(id)).slice(0, 3);
+  $('#pFeat').innerHTML = [0, 1, 2].map(i => feat[i] ? '<button class="cardbtn" data-id="' + feat[i] + '">' + tile(E(feat[i]), {holo: byId[feat[i]].holo}) + '</button>' : '<span class="ph">' + (own ? 'Escolha em<br>Editar perfil' : '—') + '</span>').join('');
+  $('#pFeat').querySelectorAll('.cardbtn').forEach(b => b.onclick = () => openViewer(E(b.dataset.id), byId[b.dataset.id], p.username));
+  renderInv(); }
+function renderInv(){ const p = SHOWN; if (!p) return; document.querySelectorAll('#pFilt button').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === ST.invF));
+  let cs = p.copies.filter(c => E(c.card_id)); if (ST.invF === 'holo') cs = cs.filter(c => c.holo); else if (ST.invF === 'raras') cs = cs.filter(c => E(c.card_id).cat >= 3); else if (ST.invF === 'desc') cs = cs.filter(c => c.copy_no === 1);
+  cs.sort((a, b) => E(b.card_id).cat - E(a.card_id).cat || E(a.card_id).num - E(b.card_id).num);
+  const own = ST.user && p.username === ST.user.username;
+  $('#pInv').innerHTML = cs.length ? cs.map(c => { const e = E(c.card_id); return '<button class="cardbtn" data-id="' + e.id + '">' + tile(e, {holo: c.holo || e.tipo === 'secreta'}) + '<span class="cap">Nº ' + pauNum(e.num) + ' · #' + pauNum(c.copy_no) + '</span></button>'; }).join('')
+    : '<p class="empty" style="grid-column:1/-1">' + (p.copies.length ? 'Nenhuma carta com esse filtro.' : own ? 'Seu inventário está vazio. A carta de hoje está esperando você na aba Hoje.' : 'Ainda sem cartas.') + '</p>';
+  const byId = {}; p.copies.forEach(c => byId[c.card_id] = c);
+  $('#pInv').querySelectorAll('.cardbtn').forEach(b => b.onclick = () => openViewer(E(b.dataset.id), byId[b.dataset.id], p.username)); }
+document.querySelectorAll('#pFilt button').forEach(b => b.onclick = () => { ST.invF = b.dataset.f; renderInv(); });
+$('#pJoin').onclick = () => go('#criar'); $('#pLogin').onclick = () => go('#entrar');
+$('#pOut').onclick = async () => { await API.signOut(); ST.user = null; ST.me = null; ST.day = null; toast('Você saiu da conta.'); go('#hoje'); };
+const sndBtn = () => { const on = soundOn(); $('#snd').setAttribute('aria-pressed', on); $('#snd').textContent = on ? 'Ligado' : 'Desligado'; };
+$('#snd').onclick = () => { try { localStorage.setItem('pnz-som', soundOn() ? '0' : '1'); } catch(e){} sndBtn(); }; sndBtn();
+
+// ---------------------------------------------------------------- editar o perfil: boneco (peças por nível), descrição, 3 destaques
+let ED = null;
+function openEdit(){ const p = ST.me; if (!p) return; ED = {cfg: pnzAvatarAllowed(pnzAvatarCfg(p.avatar, p.username), p.level), part: 'c', feat: (p.featured || []).filter(id => p.copies.some(c => c.card_id === id)).slice(0, 3)};
+  $('#eBio').value = p.bio || ''; $('#eMsg').textContent = ''; edRender(); $('#edit').hidden = false; }
+function edRender(){ const p = ST.me, L = p.level;
+  $('#eAva').src = pnzAvatarURL(ED.cfg, p.username, 99);
+  const nxt = PNZ_PARTS.flatMap(pt => pt.opts.map(o => [o.lv, o.nome])).filter(([lv]) => lv > L).sort((a, b) => a[0] - b[0])[0];
+  $('#eUnlock').innerHTML = 'Nível ' + L + '. ' + (nxt ? 'No nível <b>' + nxt[0] + '</b> você libera: <b>' + esc(nxt[1]) + '</b>.' : 'Você liberou todas as peças!');
+  $('#eParts').innerHTML = PNZ_PARTS.map(pt => '<button role="tab" data-k="' + pt.k + '" aria-selected="' + (pt.k === ED.part) + '">' + pt.nome + '</button>').join('');
+  $('#eParts').querySelectorAll('button').forEach(b => b.onclick = () => { ED.part = b.dataset.k; edRender(); });
+  const pt = PNZ_PARTS.find(x => x.k === ED.part);
+  $('#eOpts').innerHTML = pt.opts.map((o, i) => { const cfg = Object.assign({}, ED.cfg, {[pt.k]: i}), lock = o.lv > L;
+    return '<button class="opt" data-i="' + i + '" aria-pressed="' + (ED.cfg[pt.k] === i) + '"' + (lock ? ' disabled' : '') + ' aria-label="' + esc(o.nome) + (lock ? ', libera no nível ' + o.lv : '') + '"><img alt="" src="' + pnzAvatarURL(cfg, p.username, 99) + '">' + (lock ? '<span class="lk">NÍV ' + o.lv + '</span>' : '') + '<span>' + esc(o.nome) + '</span></button>'; }).join('');
+  $('#eOpts').querySelectorAll('.opt:not(:disabled)').forEach(b => b.onclick = () => { ED.cfg[pt.k] = +b.dataset.i; edRender(); });
+  $('#eBioN').textContent = $('#eBio').value.length + '/160';
+  const own = p.copies.filter(c => E(c.card_id)).sort((a, b) => E(b.card_id).cat - E(a.card_id).cat || E(a.card_id).num - E(b.card_id).num);
+  $('#ePick').innerHTML = own.length ? own.map(c => '<button data-id="' + c.card_id + '" aria-pressed="' + ED.feat.includes(c.card_id) + '" aria-label="' + esc(E(c.card_id).conq) + '">' + tile(E(c.card_id), {holo: c.holo}) + '</button>').join('') : '';
+  $('#ePickMsg').textContent = own.length ? 'Toque pra escolher até 3. Elas aparecem no topo do seu perfil.' : 'Quando você pegar cartas, dá pra escolher as favoritas aqui.';
+  $('#eFeatN').textContent = ED.feat.length + '/3';
+  $('#ePick').querySelectorAll('button').forEach(b => b.onclick = () => { const id = b.dataset.id; if (ED.feat.includes(id)) ED.feat = ED.feat.filter(x => x !== id); else if (ED.feat.length < 3) ED.feat.push(id); else { toast('Máximo de 3 destaques.'); return; } edRender(); }); }
+$('#eBio').addEventListener('input', () => $('#eBioN').textContent = $('#eBio').value.length + '/160');
+$('#eClose').onclick = () => $('#edit').hidden = true; $('#edit').addEventListener('click', ev => { if (ev.target.id === 'edit') $('#edit').hidden = true; });
+$('#eSave').onclick = async () => { const b = $('#eSave'); b.disabled = true; $('#eMsg').textContent = '';
+  const r = await API.saveProfile($('#eBio').value.trim().slice(0, 160), ED.cfg, ED.feat); b.disabled = false;
+  if (r && r.ok){ $('#edit').hidden = true; await loadMe(); toast('Perfil salvo.'); renderWho(); renderPerfil(); } else $('#eMsg').textContent = PNZ_ERR[r && r.erro] || PNZ_ERR.rede; };
+
+// ---------------------------------------------------------------- entrar / criar conta / nova senha
+function openAuth(mode){ const m = mode === 'entrar' ? 'login' : mode === 'nova' ? 'new' : 'join'; $('#auth').hidden = false;
+  $('#aTabJoin').setAttribute('aria-selected', m === 'join'); $('#aTabLogin').setAttribute('aria-selected', m === 'login'); document.querySelector('#auth .tabs2').hidden = m === 'new';
+  $('#aJoin').hidden = m !== 'join'; $('#aLogin').hidden = m !== 'login'; $('#aNew').hidden = m !== 'new'; $('#aTitle').textContent = m === 'new' ? 'Nova senha' : m === 'login' ? 'Entrar' : 'Criar conta';
+  ['#jMsg', '#lMsg', '#nMsg'].forEach(s => { $(s).textContent = ''; $(s).classList.remove('good'); }); setTimeout(() => { const f = m === 'join' ? '#jUser' : m === 'login' ? '#lMail' : '#nPass'; try { $(f).focus(); } catch(e){} }, 60); }
+function closeAuth(){ $('#auth').hidden = true; if (/^#(entrar|criar)$/.test(location.hash)) history.replaceState(null, '', '#' + ST.view); }
+$('#aClose').onclick = closeAuth; $('#auth').addEventListener('click', ev => { if (ev.target.id === 'auth') closeAuth(); });
+$('#aTabJoin').onclick = () => openAuth('criar'); $('#aTabLogin').onclick = () => openAuth('entrar');
+let UQ = 0; $('#jUser').addEventListener('input', () => { const i = $('#jUser'), v = i.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 15); if (v !== i.value) i.value = v; const m = $('#jUserMsg'), k = ++UQ; m.className = '';
+  if (v.length < 3){ m.textContent = '3 a 15 letras, números ou _. Vai aparecer nas suas cartas.'; return; }
+  m.textContent = 'Conferindo…'; setTimeout(async () => { if (k !== UQ) return; const ok = await API.usernameFree(v); if (k !== UQ) return; m.className = ok ? 'good' : 'bad'; m.textContent = ok === null ? '' : ok ? '@' + v + ' está livre.' : '@' + v + ' já tem dono. Tente outro.'; }, 350); });
+$('#aJoin').onsubmit = async ev => { ev.preventDefault(); const u = $('#jUser').value, em = $('#jMail').value.trim(), pw = $('#jPass').value, msg = $('#jMsg');
+  if (!/^[a-z0-9_]{3,15}$/.test(u)){ msg.textContent = 'O nome de usuário precisa ter de 3 a 15 letras, números ou _.'; return; } if (!/^\S+@\S+\.\S+$/.test(em)){ msg.textContent = 'Esse e-mail não parece certo.'; return; } if (pw.length < 6){ msg.textContent = 'A senha precisa ter pelo menos 6 caracteres.'; return; }
+  $('#jGo').disabled = true; msg.textContent = ''; const r = await API.signUp(u, em, pw); $('#jGo').disabled = false;
+  if (r.erro){ msg.textContent = r.erro; return; } if (r.confirm){ msg.classList.add('good'); msg.textContent = 'Conta criada! Abra o link que mandamos pro seu e-mail pra entrar.'; return; }
+  await afterLogin(); toast('Bem-vindo, @' + u + '!'); closeAuth(); render(ST.view); };
+$('#aLogin').onsubmit = async ev => { ev.preventDefault(); const em = $('#lMail').value.trim(), pw = $('#lPass').value, msg = $('#lMsg'); if (!em || !pw){ msg.textContent = 'Preencha o e-mail e a senha.'; return; }
+  $('#lGo').disabled = true; msg.textContent = ''; const r = await API.signIn(em, pw); $('#lGo').disabled = false; if (r.erro){ msg.textContent = r.erro; return; }
+  await afterLogin(); toast('Oi de novo, @' + (ST.user ? ST.user.username : '') + '!'); closeAuth(); render(ST.view); };
+$('#lForgot').onclick = async () => { const em = $('#lMail').value.trim(), msg = $('#lMsg'); if (!/^\S+@\S+\.\S+$/.test(em)){ msg.textContent = 'Escreva o seu e-mail acima e toque de novo.'; return; }
+  const r = await API.resetPassword(em); msg.classList.toggle('good', !!r.ok); msg.textContent = r.ok ? 'Se esse e-mail tiver conta, chega um link pra criar uma senha nova.' : r.erro; };
+$('#aNew').onsubmit = async ev => { ev.preventDefault(); const pw = $('#nPass').value, msg = $('#nMsg'); if (pw.length < 6){ msg.textContent = 'A senha precisa ter pelo menos 6 caracteres.'; return; }
+  const r = await API.newPassword(pw); if (r.erro){ msg.textContent = r.erro; return; } toast('Senha nova salva.'); closeAuth(); };
+async function afterLogin(){ ST.user = API.user(); await loadMe(); }
+
+// ---------------------------------------------------------------- ver a carta: inclina com o dedo, reflexo, holo, vira pra ver o verso
+function cardBack(e, c, owner){ const cv = document.createElement('canvas'); cv.width = PAU_CW + 24; cv.height = PAU_CH + 24; const keep = G; G = cv.getContext('2d'); const g = G, W = PAU_CW, H = PAU_CH, col = pauCardCols(e), st = setOf(e.set);
+  pStk(() => pRR(0, 0, W, H, 44), pGrad(0, H, col.frame, 0, W), 10, 16, 'rgba(8,4,20,0.6)'); pRR(22, 22, W - 44, H - 44, 30); pFill('#1B1433', 0);
+  g.save(); pRR(22, 22, W - 44, H - 44, 30); g.clip(); g.globalAlpha = 0.07; for (let y = 70, r = 0; y < H; y += 96, r++) for (let x = (r % 2)*48 + 50; x < W; x += 96) pLogoIcon(x, y, 20); g.restore();
+  pLogoIcon(W/2, 230, 110, 30); pTxt('PAUSA NO ZERO', W/2, 410, 72, '#FFFFFF', {st: 12});
+  const t = 'Nº ' + pauNum(e.num) + ' · ' + e.conq; pTxt(t, W/2, 488, pFit(t, 44, W - 120), PAU_Y, {st: 8});
+  const rows = [['CATEGORIA', PAU_CNM[e.cat - 1].toUpperCase()], ['TIRAGEM', e.tipo === 'secreta' ? 'SÓ QUEM COMPLETA' : tir(e) + ' CÓPIAS'], ['CÓPIA', c ? 'Nº ' + pauNum(c.copy_no) + (c.copy_no === 1 ? ' · DESCOBERTA' : '') : '—'],
+    ['DONO', owner ? '@' + owner.toUpperCase() : '—'], ['CONQUISTADA EM', c ? new Date(c.at).toLocaleDateString('pt-BR') : '—'], ['MELHOR TEMPO', c && e.tipo !== 'secreta' ? c.best_ms + ' ms' : '—'], ['HOLOGRÁFICA', c && (c.holo || e.tipo === 'secreta') ? 'SIM' : 'NÃO']];
+  rows.forEach(([a, b], i) => { const y = 580 + i*66; g.fillStyle = 'rgba(255,255,255,0.06)'; if (i % 2 === 0) g.fillRect(60, y - 30, W - 120, 60); pTxt(a, 90, y, 28, PAU_LIL, {al: 'left', w: '700', ls: 2}); pTxt(b, W - 90, y, pFit(b, 34, 400), '#FFFFFF', {al: 'right'}); });
+  pTxt('COLEÇÃO ' + st.num + ' · ' + st.nome, W/2, H - 70, 28, PAU_LIL, {w: '700', ls: 3});
+  G = keep; return cv; }
+const withOwner = (e, c, owner) => c ? Object.assign({}, e, {_holo: !!c.holo && e.tipo !== 'secreta', _dono: owner, _copia: c.copy_no}) : e;
+let VW = null;
+function openViewer(e, c, owner){ if (!e || (!c && !released(e))) return; const v = $('#viewer'), mine = !!(c && ST.user && owner === ST.user.username);
+  $('#vFront').src = pauCardImage(withOwner(e, c, owner), 0.8).toDataURL('image/png'); $('#vFront').alt = c ? 'Carta ' + e.conq : 'Carta ainda não conquistada';
+  $('#vBack').src = c ? cardBack(e, c, owner).toDataURL('image/png') : ''; $('#card3d').classList.toggle('locked', !c); $('#card3d').classList.toggle('holo', !!(c && (c.holo || e.tipo === 'especial' || e.tipo === 'secreta')));
+  $('#vTitle').textContent = c ? e.conq : 'Nº ' + pauNum(e.num) + ' · ???';
+  $('#vSub').textContent = c ? (owner && !mine ? '@' + owner + ' · ' : '') + (c.holo && e.tipo !== 'secreta' ? 'holográfica · ' : '') + 'cópia nº ' + pauNum(c.copy_no) + ' de ' + tir(e) + ' · toque pra virar'
+    : expired(e) ? 'O tempo dessa carta acabou.' : !copiesLeft(e) ? 'Todas as cópias já têm dono.' : 'Você ainda não tem essa carta. Restam ' + copiesLeft(e) + ' cópias.';
+  const canPlay = playable(e) && (!c || mine), b = $('#vPlay'); b.hidden = !canPlay; b.textContent = !ST.user ? 'CRIAR CONTA PRA JOGAR' : mine ? 'MELHORAR MEU TEMPO' : 'FAZER O DESAFIO';
+  b.onclick = () => { closeViewer(); if (!ST.user) go('#criar'); else openGame(e); };
+  $('#vShare').hidden = !mine; $('#vShare').onclick = () => shareCard(e, c, s => { $('#vSub').textContent = s; });
+  VW = {e, c, flip: false}; v.hidden = false; document.body.style.overflow = 'hidden'; tilt(0.5, 0.35, true); $('#vClose').focus(); }
+function closeViewer(){ $('#viewer').hidden = true; if ($('#binder').hidden) document.body.style.overflow = ''; VW = null; }
+function tilt(px, py, soft){ const c = $('#card3d'); if (!VW) return; const ry = (px - 0.5)*28, rx = (0.5 - py)*24;
+  c.style.transition = soft ? 'transform .5s cubic-bezier(.2,.8,.2,1)' : 'transform .08s linear'; c.style.transform = 'rotateX(' + rx.toFixed(2) + 'deg) rotateY(' + ((VW.flip ? 180 : 0) + ry).toFixed(2) + 'deg)';
+  ['--gx', '--hx'].forEach(k => c.style.setProperty(k, (px*100).toFixed(1) + '%')); ['--gy', '--hy'].forEach(k => c.style.setProperty(k, (py*100).toFixed(1) + '%')); }
+(() => { const sc = $('#scene3d'); let down = null; const pos = ev => { const r = sc.getBoundingClientRect(); return [Math.max(0, Math.min(1, (ev.clientX - r.left)/r.width)), Math.max(0, Math.min(1, (ev.clientY - r.top)/r.height))]; };
+  const flip = () => { if (VW && VW.c){ VW.flip = !VW.flip; tilt(0.5, 0.4, true); } };
+  sc.addEventListener('pointerdown', ev => { down = {x: ev.clientX, y: ev.clientY}; try { sc.setPointerCapture(ev.pointerId); } catch(e){} const [x, y] = pos(ev); tilt(x, y); });
+  sc.addEventListener('pointermove', ev => { if (ev.pointerType === 'mouse' || down){ const [x, y] = pos(ev); tilt(x, y); } });
+  sc.addEventListener('pointerup', ev => { const moved = down && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) > 8; const was = down; down = null; if (was && !moved) flip(); else tilt(0.5, 0.4, true); });
+  sc.addEventListener('pointerleave', () => { if (!down) tilt(0.5, 0.4, true); });
+  sc.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); flip(); } });
+  $('#vClose').onclick = closeViewer; $('#viewer').addEventListener('click', ev => { if (ev.target.id === 'viewer') closeViewer(); });
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && VW) closeViewer(); }); })();
+// compartilhar: a tela da carta do vídeo, com o seu nome
+async function shareCard(e, c, say){ const cv = document.createElement('canvas'), keep = PAU_SITE; cv.width = CW; cv.height = CH; PAU_SITE = false; pauDraw(cv.getContext('2d'), withOwner(e, c, ST.user.username), pauTimes(e).fi/FPS); PAU_SITE = keep;
+  const blob = await new Promise(r => cv.toBlob(r, 'image/png')), name = 'pausanozero-carta-' + pauNum(e.num) + '.png';
+  try { const f = new File([blob], name, {type: 'image/png'}); if (navigator.canShare && navigator.canShare({files: [f]})){ await navigator.share({files: [f], text: 'Peguei a carta ' + pauTitleCase(e.conq) + ' no @pausanozero 🃏 ' + PAU_URL}); return; } } catch(err){ if (err && err.name === 'AbortError') return; }
+  try { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); say('Carta salva. Posta no story e marca o @pausanozero!'); } catch(err){ say('Não deu pra salvar a carta aqui.'); } }
+
+// ---------------------------------------------------------------- O DESAFIO: uma queda por tentativa; o servidor confere e entrega a cópia
+const cv = $('#cv'), gx = cv.getContext('2d');
+let run = null, rig = null, base = 0;
+const clock = () => rig ? rig.ctx.currentTime : performance.now()/1000;
+var PAU_NOCLIP = false;
+function frame(u){ const ep = run.ep, T = run.T; G = gx; G.setTransform(1, 0, 0, 1, 0, 0); PAU_NOCLIP = true; G.save(); G.translate(540, 960); G.scale(1.3, 1.3); G.translate(-540, -920); pauDrawScene(u, ep, T); G.restore(); PAU_NOCLIP = false;
+  const vg = G.createRadialGradient(540, 960, 520, 540, 960, 1300); vg.addColorStop(0, 'rgba(20,14,38,0)'); vg.addColorStop(1, 'rgba(20,14,38,0.6)'); G.fillStyle = vg; G.fillRect(0, 0, CW, CH); }
+function openGame(ep){ if (!ST.user){ go('#criar'); return; } closeViewer(); closeBinder(); run = {ep, T: pauTimes(ep), state: 'ready'};
+  Object.values(VIEWS).forEach(id => $('#' + id).hidden = true); document.body.classList.add('playing'); $('#game').hidden = false; window.scrollTo(0, 0);
+  $('#gWin').textContent = 'ERRO MÁXIMO ±' + winOf(ep) + ' ms'; $('#gTag').innerHTML = gem(ep.cat) + 'Nº ' + pauNum(ep.num) + ' · ' + PAU_CNM[ep.cat - 1]; frame(0); ready(); }
+function ready(){ const n = triesLeft(); $('#res').hidden = true; $('#count3').hidden = true; dotsGame(); $('#ghint').classList.remove('on'); $('#ready').hidden = false;
+  $('#rTitle').textContent = n ? 'PRONTO?' : 'SEM TENTATIVAS'; $('#rText').textContent = n ? 'Toque na tela no instante em que o item encostar na água.' : 'Suas tentativas de hoje acabaram. Amanhã tem mais 3.';
+  $('#rGo').hidden = !n; $('#rGo').disabled = false; $('#rNote').textContent = n ? 'usa 1 das suas ' + n + (n === 1 ? ' tentativa' : ' tentativas') + ' de hoje' : ''; frame(0); }
+function dotsGame(){ const n = triesLeft(); $('#gTries').textContent = n + (n === 1 ? ' TENTATIVA' : ' TENTATIVAS'); }
+$('#rGo').onclick = async () => { const b = $('#rGo'); b.disabled = true; $('#rNote').innerHTML = '<span class="spin"></span>';
+  const r = await API.start(run.ep.id); b.disabled = false;
+  if (!r || r.erro){ $('#rNote').textContent = PNZ_ERR[r && r.erro] || PNZ_ERR.rede; if (r && r.erro === 'sem_tentativas' && ST.day){ ST.day.left = 0; dotsGame(); renderWho(); b.hidden = true; } else if (r && ['esgotada', 'encerrada', 'indisponivel'].includes(r.erro)){ b.hidden = true; loadCatalog().catch(() => {}); } return; }
+  run.att = r.id; if (ST.day) ST.day.left = r.left; dotsGame(); renderWho(); if (r.bonus) toast('5 dias seguidos: +1 tentativa hoje!');
+  $('#ready').hidden = true; countdown(3); };
+function countdown(k){ const el = $('#count3'); el.hidden = false; el.textContent = k; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); tick(k);
+  if (k > 1) setTimeout(() => countdown(k - 1), 600); else setTimeout(() => { el.hidden = true; play(); }, 600); }
+function tick(k){ if (!soundOn()) return; try { const AC = window.AudioContext || window.webkitAudioContext, c = new AC(), R = pauRig(c); sTone(R, k === 1 ? 1320 : 880, c.currentTime + 0.01, 0.12, 0.08, 'square'); setTimeout(() => { try { c.close(); } catch(e){} }, 600); } catch(e){} }
+function play(){ pauStopRig(rig); rig = null; if (soundOn()){ try { const AC = window.AudioContext || window.webkitAudioContext; rig = pauRig(new AC()); rig.ctx.resume(); } catch(e){ rig = null; } }
+  base = clock() + 0.05; if (rig) pauCycle(rig, run.ep, base); run.state = 'run'; $('#ghint').classList.add('on');
+  const loop = () => { if (!run || run.state !== 'run') return; const r = Math.max(0, clock() - base), u = Math.min(r, PAU_C - 0.001); if (r > run.T.Ti + 0.7){ finish(r, true); return; } frame(u); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+async function finish(r, none){ if (!run || run.state !== 'run') return; run.state = 'done'; pauStopRig(rig); rig = null;
+  const ep = run.ep, T = run.T, u = Math.min(r, PAU_C - 0.001), ms = Math.round((u - T.Ti)*1000), lvl0 = ST.me ? ST.me.level : 1;
+  frame(u); $('#ghint').classList.remove('on');
+  // mostra o tempo na hora; o servidor confere e responde se a cópia é sua
+  $('#rMs').textContent = none ? 'não tocou' : pauMsTxt(ms); $('#rMs').style.color = 'var(--text)'; $('#rLab').innerHTML = '<span class="spin"></span>'; $('#rLab').style.color = 'var(--muted)';
+  $('#rCard').hidden = true; $('#rErr').hidden = true; $('#rText2').textContent = 'Conferindo com o servidor…'; $('#rXp').innerHTML = ''; ['#rAgain', '#rShare', '#rHome'].forEach(s => $(s).hidden = true); $('#res').hidden = false;
+  const res = await API.finish(run.att, none ? 5000 : ms); run.res = res;
+  if (!res || res.erro){ $('#rLab').textContent = 'SEM CONEXÃO'; $('#rLab').style.color = 'var(--pink)'; $('#rText2').textContent = 'Não deu pra confirmar com o servidor. Confira seu álbum daqui a pouco.'; $('#rHome').hidden = false; shake(); return; }
+  const won = res.won, w = winOf(ep), [lab, col] = none ? ['PASSOU!', 'var(--pink)'] : won ? [res.first_holo ? 'HOLO!' : 'CRAVOU!', 'var(--mint)'] : res.sold_out ? ['ESGOTOU', 'var(--pink)'] : pauVerdict(ms);
+  $('#rMs').style.color = won ? 'var(--mint)' : col; $('#rLab').textContent = lab; $('#rLab').style.color = won ? 'var(--mint)' : col;
+  if (won){ const c = {copy_no: res.copy_no, holo: res.holo, best_ms: res.best_ms, at: new Date().toISOString()}; $('#rCard').innerHTML = '<button class="cardbtn" aria-label="Ver a carta"><img alt="Carta ' + esc(ep.conq) + '" src="' + pauCardImage(withOwner(ep, c, ST.user.username), 0.5).toDataURL('image/png') + '"></button>';
+    $('#rCard').hidden = false; $('#rCard button').onclick = () => openViewer(ep, c, ST.user.username); }
+  await Promise.all([loadMe(), loadCatalog().catch(() => {})]); const n = triesLeft();
+  $('#rText2').textContent = won ? (res.new ? 'A carta é sua! Cópia nº ' + pauNum(res.copy_no) + ' de ' + res.tiragem + ', guardada no seu álbum.' + (res.copy_no === 1 ? ' Você foi o primeiro: o seu nome fica como "descoberta por" nessa carta.' : '') : 'Você já tem essa carta. Seu melhor tempo: ' + res.best_ms + ' ms.') + (res.first_holo ? (res.new ? ' E saiu HOLOGRÁFICA!' : ' Ela virou HOLOGRÁFICA!') : '') + (res.secret ? ' E você completou a coleção: ganhou a carta secreta Nº 000!' : '')
+    : (res.sold_out ? 'Você acertou, mas as cópias dessa carta acabaram agora. ' : none ? 'O item caiu e você não tocou. ' : 'Pra ganhar, o erro tem que ser de até ' + w + ' ms. ') + (n ? 'Restam ' + n + (n === 1 ? ' tentativa' : ' tentativas') + ' hoje.' : 'Suas tentativas de hoje acabaram.');
+  $('#rXp').innerHTML = '<span class="chip ok">+' + res.xp_gain + ' XP</span>' + (res.level > lvl0 ? '<span class="chip hot">NÍVEL ' + res.level + '!</span>' : '');
+  const R = 300, m = none ? R : Math.max(-R, Math.min(R, ms)); $('#rErr').hidden = !!none || res.sold_out;
+  $('#rZone').style.left = (50 - 50*w/R) + '%'; $('#rZone').style.width = (100*w/R) + '%'; $('#rMark').style.left = (50 + 50*m/R) + '%'; $('#rMark').style.background = won ? 'var(--mint)' : 'var(--pink)'; $('#rWinTxt').textContent = 'zona da carta ±' + w + ' ms';
+  $('#rAgain').hidden = !n || (won && res.new) || res.sold_out; $('#rShare').hidden = !won; $('#rHome').hidden = false; dotsGame(); renderWho();
+  blip(won); if (won) confetti(res.holo); else shake(); }
+cv.addEventListener('pointerdown', ev => { ev.preventDefault(); if (run && run.state === 'run'){ const t = Math.max(0, clock() - base); ripple(ev); finish(t, false); } });
+document.addEventListener('keydown', ev => { if ($('#game').hidden) return; if (ev.key === ' ' || ev.key === 'Enter'){ if (run && run.state === 'run'){ ev.preventDefault(); finish(Math.max(0, clock() - base), false); } } else if (ev.key === 'Escape' && (!run || run.state !== 'run')) home(); });
+function home(){ if (run && run.state === 'run') return; pauStopRig(rig); rig = null; run = null; $('#game').hidden = true; document.body.classList.remove('playing'); showView(ST.view); render(ST.view); }
+$('#gBack').onclick = () => { if (run && run.state === 'run'){ run.state = 'done'; } home(); }; $('#rHome').onclick = home; $('#rAgain').onclick = ready;
+$('#rShare').onclick = () => run && run.res && shareCard(run.ep, {copy_no: run.res.copy_no, holo: run.res.holo, best_ms: run.res.best_ms, at: new Date().toISOString()}, s => { $('#rText2').textContent = s; });
+function ripple(ev){ const st = $('.stage').getBoundingClientRect(), r = document.createElement('span'); r.className = 'ripple'; r.style.left = (ev.clientX - st.left) + 'px'; r.style.top = (ev.clientY - st.top) + 'px'; $('.stage').appendChild(r); setTimeout(() => r.remove(), 600); }
+function shake(){ const st = $('.stage'); st.classList.remove('shake'); void st.offsetWidth; st.classList.add('shake'); }
+function confetti(holo){ const c = $('#fx'), x = c.getContext('2d'), W = c.width = c.clientWidth*2, H = c.height = c.clientHeight*2, cols = holo ? ['#FF3D7F', '#FFD21E', '#2EE86A', '#2EE8F0', '#7B3DFF', '#FFFFFF'] : ['#FFD21E', '#FF3D7F', '#2EE86A', '#FFFFFF'];
+  const P = Array.from({length: holo ? 160 : 110}, (_, i) => ({x: W/2, y: H*0.42, vx: (Math.random() - 0.5)*W*0.03, vy: -H*(0.012 + Math.random()*0.022), r: Math.random()*6, s: 6 + Math.random()*10, c: cols[i % cols.length]}));
+  const t0 = performance.now(), step = t => { const k = (t - t0)/1000; x.clearRect(0, 0, W, H); if (k > 2.2) return; P.forEach(p => { p.vy += H*0.0009; p.x += p.vx; p.y += p.vy; p.r += 0.15; x.save(); x.translate(p.x, p.y); x.rotate(p.r); x.globalAlpha = Math.max(0, 1 - k/2.2); x.fillStyle = p.c; x.fillRect(-p.s/2, -p.s/4, p.s, p.s/2); x.restore(); }); requestAnimationFrame(step); };
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) requestAnimationFrame(step); }
+function blip(won){ if (!soundOn()) return; try { const AC = window.AudioContext || window.webkitAudioContext, c = new AC(), R = pauRig(c), t = c.currentTime + 0.02;
+  if (won) [72, 76, 79, 84].forEach((m, i) => { sTone(R, mtof(m), t + i*0.09, 0.3, 0.07, 'square'); sTone(R, mtof(m + 12), t + i*0.09, 0.3, 0.03, 'triangle'); });
+  else { sTone(R, 220, t, 0.25, 0.08, 'sawtooth', 0, 110); sTone(R, 165, t + 0.12, 0.3, 0.06, 'sawtooth', 0, 80); }
+  setTimeout(() => { try { c.close(); } catch(e){} }, 1500); } catch(e){} }
+
+// ---------------------------------------------------------------- começo
+(async () => {
+  if (API.mode === 'demo'){ $('#demoBar').hidden = false; $('#demoReset').onclick = () => { API._reset(); location.reload(); }; }
+  await Promise.all([document.fonts.load('800 40px PNZ'), document.fonts.load('700 40px PNZ')]).catch(() => {});
+  try { ST.user = await API.init(); } catch(e){ ST.user = null; }
+  try { await loadCatalog(); } catch(e){ toast(PNZ_ERR.rede, 4000); }
+  await loadMe(); route(); window.__pnzReady = true;
+  API.onAuth(async (u, ev) => { if (ev === 'PASSWORD_RECOVERY'){ openAuth('nova'); return; } const was = ST.user && ST.user.username; ST.user = u; if ((u && u.username) !== was){ await loadMe(); if ($('#game').hidden) render(ST.view); } });
+  // quando chega a hora de uma carta nova (ou acaba uma relâmpago), a tela se atualiza sozinha
+  let lastToday = todayCard() && todayCard().id;
+  setInterval(async () => { const t = todayCard(); if ((t && t.id) !== lastToday){ lastToday = t && t.id; try { await loadCatalog(); } catch(e){} if ($('#game').hidden && ST.view === 'hoje') renderHoje(); } else if ($('#game').hidden && ST.view === 'hoje') renderHoje(); }, 30000);
+  document.addEventListener('visibilitychange', async () => { if (document.visibilityState === 'visible' && $('#game').hidden){ try { await loadCatalog(); } catch(e){} await loadMe(); render(ST.view); } });
+})();

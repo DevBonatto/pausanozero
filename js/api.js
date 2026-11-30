@@ -1,0 +1,118 @@
+// ======================= PAUSA NO ZERO · camada de dados =======================
+// A tela só conversa com o objeto API. Ele tem duas versões com as mesmas funções:
+//   · "live": o servidor de verdade (Supabase), quando o config.js tem a URL e a chave pública
+//   · "demo": tudo no navegador, com jogadores de exemplo, pra testar sem servidor
+// O app de celular, no futuro, usa o mesmo servidor e as mesmas funções (start_attempt, finish_attempt...).
+const PNZ_CFG = window.PNZ_CONFIG || {};
+const pnzLevel = xp => Math.floor((1 + Math.sqrt(1 + 8*Math.max(0, xp)/100))/2);
+const pnzLevelXp = L => 100*L*(L - 1)/2;   // XP em que o nível L começa
+const PNZ_ERR = {login: 'Entre na sua conta pra jogar.', indisponivel: 'Essa carta ainda não saiu.', encerrada: 'O tempo dessa carta acabou.', esgotada: 'Todas as cópias dessa carta já foram pegas.',
+  sem_tentativas: 'Suas tentativas de hoje acabaram. Amanhã tem mais 3.', tentativa: 'Essa tentativa não vale mais.', rede: 'Sem conexão com o servidor. Tente de novo.',
+  bio: 'A descrição pode ter até 160 letras.', destaques: 'Escolha até 3 cartas que você tem.', boneco: 'Não deu pra salvar o boneco.'};
+
+function pnzLiveAPI(){
+  const sb = window.supabase.createClient(PNZ_CFG.supabaseUrl, PNZ_CFG.supabaseKey, {auth: {persistSession: true, autoRefreshToken: true}});
+  let me = null;   // {id, username}
+  const rpc = async (fn, args) => { const {data, error} = await sb.rpc(fn, args || {}); if (error) throw error; return data; };
+  const loadMe = async session => { if (!session){ me = null; return null; }
+    const {data} = await sb.from('profiles').select('id, username').eq('id', session.user.id).maybeSingle(); me = data || null; return me; };
+  const authErr = e => { const m = (e && e.message || '').toLowerCase();
+    if (m.includes('invalid login')) return 'E-mail ou senha errados.'; if (m.includes('already registered') || m.includes('already been registered')) return 'Esse e-mail já tem conta. Tente entrar.';
+    if (m.includes('password')) return 'A senha precisa ter pelo menos 6 caracteres.'; if (m.includes('email') && m.includes('invalid')) return 'Esse e-mail não parece certo.';
+    if (m.includes('database error')) return 'Esse nome de usuário não está disponível.'; if (m.includes('rate')) return 'Muitas tentativas. Espere um pouco.'; if (m.includes('fetch')) return PNZ_ERR.rede; return 'Não deu certo: ' + (e && e.message || 'erro'); };
+  return {
+    mode: 'live',
+    async init(){ const {data} = await sb.auth.getSession(); return loadMe(data.session); },
+    onAuth(cb){ sb.auth.onAuthStateChange((ev, session) => { if (ev === 'INITIAL_SESSION' || ev === 'TOKEN_REFRESHED') return; setTimeout(async () => cb(await loadMe(session), ev), 0); }); },
+    user: () => me,
+    async usernameFree(name){ try { return await rpc('username_free', {p_name: name}); } catch(e){ return null; } },
+    async signUp(username, email, password){ const {data, error} = await sb.auth.signUp({email, password, options: {data: {username: username.toLowerCase()}, emailRedirectTo: location.origin + location.pathname}});
+      if (error) return {erro: authErr(error)}; if (!data.session) return {ok: true, confirm: true}; await loadMe(data.session); return {ok: true}; },
+    async signIn(email, password){ const {data, error} = await sb.auth.signInWithPassword({email, password}); if (error) return {erro: authErr(error)}; await loadMe(data.session); return {ok: true}; },
+    async signOut(){ await sb.auth.signOut(); me = null; },
+    async resetPassword(email){ const {error} = await sb.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname}); return error ? {erro: authErr(error)} : {ok: true}; },
+    async newPassword(password){ const {error} = await sb.auth.updateUser({password}); return error ? {erro: authErr(error)} : {ok: true}; },
+    async catalog(){ const [{data: cards, error}, firsts] = await Promise.all([sb.from('cards').select('id, issued, tiragem, release_at, ends_at'), rpc('discoverers').catch(() => [])]);
+      if (error) throw error; const f = {}; (firsts || []).forEach(r => f[r.card_id] = r.username); return {cards, firsts: f}; },
+    async day(){ return me ? rpc('my_day') : null; },
+    async player(name){ return rpc('player', {p_name: name}); },
+    async start(card){ try { return await rpc('start_attempt', {p_card: card}); } catch(e){ return {erro: 'rede'}; } },
+    async finish(id, ms){ for (let k = 0; k < 3; k++){ try { return await rpc('finish_attempt', {p_id: id, p_ms: ms}); } catch(e){ await new Promise(r => setTimeout(r, 700*(k + 1))); } } return {erro: 'rede'}; },
+    async saveProfile(bio, avatar, featured){ try { return await rpc('update_profile', {p_bio: bio, p_avatar: avatar, p_featured: featured}); } catch(e){ return {erro: 'rede'}; } },
+    async feed(){ return rpc('feed', {p_limit: 30}); },
+    async ranking(){ return rpc('ranking', {p_limit: 50}); },
+    async search(q){ return rpc('search_players', {p_q: q}); }
+  };
+}
+
+// ---------------------------------------------------------------- versão de demonstração (sem servidor): imita as regras do servidor no navegador
+function pnzDemoAPI(){
+  const KEY = 'pnz-demo-v1', WIN = [60, 50, 40, 30, 22, 15];
+  const now = () => Date.now(), dayOf = t => new Date(t - 3*3600e3).toISOString().slice(0, 10);   // dia de Brasília
+  const rel = e => Date.parse(e.lanc), fim = e => e.relampago ? rel(e) + PAU_RELAMPAGO_H*3600e3 : e.evento === 'natal26' ? Date.parse('2026-12-26T00:00:00-03:00') : null;
+  const ALL = PAU_EPS.concat([PAU_SECRETAS.ban]);
+  let D = (() => { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.v === 1) return d; } catch(e){} return null; })();
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch(e){} };
+  const BOTS = [['bia_cards', {c: 1, o: 1, b: 0, h: 2, f: 3}, 'colecionando desde o dia 1 🃏'], ['kauan', {c: 3, o: 0, b: 1, h: 1, f: 0}, 'só pego holo'], ['mari.zero'.replace('.', '_'), {c: 6, o: 2, b: 0, h: 4, f: 5}, ''],
+    ['joaopedro', {c: 4, o: 3, b: 2, h: 0, f: 2}, 'top 1 em breve'], ['luiza_ms', {c: 2, o: 1, b: 3, h: 3, f: 1}, '0 ms ou nada'], ['ryan_77', {c: 5, o: 4, b: 1, h: 5, f: 4}, ''], ['duda', {c: 7, o: 0, b: 0, h: 6, f: 6}, 'troco? nao kkk'], ['thiago_p', {c: 0, o: 2, b: 4, h: 0, f: 7}, '']];
+  function fresh(){ const d = {v: 1, users: {}, session: null, profiles: {}, copies: [], attempts: [], issued: {}};
+    // jogadores de exemplo: pegaram cartas que já saíram, em horários espalhados
+    BOTS.forEach(([u, av, bio], i) => { d.profiles[u] = {username: u, bio, avatar: av, featured: [], xp: 0, streak: 1 + i % 4, last_day: dayOf(now()), bonus_day: null, created_at: now() - (9 - i)*864e5}; });
+    PAU_EPS.filter(e => rel(e) <= now()).forEach((e, k) => BOTS.forEach(([u], i) => { if (pauRr(k + 1, i + 3) < 0.65 - e.cat*0.08){ const n = (d.issued[e.id] || 0) + 1; d.issued[e.id] = n; const ms = Math.round((pauRr(i, k) - 0.5)*2*WIN[e.cat - 1]);
+      d.copies.push({card_id: e.id, owner: u, copy_no: n, holo: Math.abs(ms) <= 5, best_ms: Math.abs(ms), created_at: rel(e) + (n*37 + i*11)*60e3}); d.profiles[u].xp += 45 + 20*e.cat + (n === 1 ? 150 : 0); } }));
+    BOTS.forEach(([u]) => { const own = d.copies.filter(c => c.owner === u).map(c => c.card_id); d.profiles[u].featured = own.slice(-2); });
+    return d; }
+  if (!D) { D = fresh(); save(); }
+  const me = () => D.session && D.profiles[D.session] ? D.profiles[D.session] : null;
+  const dayInfo = p => { const d = dayOf(now()), used = D.attempts.filter(a => a.user === p.username && a.day === d).length, lim = 3 + (p.bonus_day === d ? 1 : 0);
+    const y = dayOf(now() - 864e5); return {left: Math.max(0, lim - used), limit: lim, used, streak: p.last_day === d || p.last_day === y ? p.streak : 0, today: d}; };
+  const playerOf = p => p && {username: p.username, bio: p.bio, avatar: p.avatar, featured: p.featured, xp: p.xp, level: pnzLevel(p.xp), streak: dayInfo(p).streak, since: new Date(p.created_at).toISOString(),
+    copies: D.copies.filter(c => c.owner === p.username).sort((a, b) => a.card_id < b.card_id ? -1 : 1).map(c => ({card_id: c.card_id, copy_no: c.copy_no, holo: c.holo, best_ms: c.best_ms, at: new Date(c.created_at).toISOString()}))};
+  const wait = (x, t=120) => new Promise(r => setTimeout(() => r(x), t));
+  let cbs = [];
+  return {
+    mode: 'demo',
+    async init(){ return me(); },
+    onAuth(cb){ cbs.push(cb); },
+    user: () => me(),
+    async usernameFree(name){ const n = name.toLowerCase(); return /^[a-z0-9_]{3,15}$/.test(n) && !D.profiles[n]; },
+    async signUp(username, email, password){ const u = username.toLowerCase(), em = email.trim().toLowerCase();
+      if (!/^[a-z0-9_]{3,15}$/.test(u) || D.profiles[u]) return wait({erro: 'Esse nome de usuário não está disponível.'}); if (D.users[em]) return wait({erro: 'Esse e-mail já tem conta. Tente entrar.'});
+      if ((password || '').length < 6) return wait({erro: 'A senha precisa ter pelo menos 6 caracteres.'});
+      D.users[em] = {password, username: u}; D.profiles[u] = {username: u, bio: '', avatar: {}, featured: [], xp: 0, streak: 0, last_day: null, bonus_day: null, created_at: now()}; D.session = u; save(); cbs.forEach(f => f(me())); return wait({ok: true}); },
+    async signIn(email, password){ const x = D.users[email.trim().toLowerCase()]; if (!x || x.password !== password) return wait({erro: 'E-mail ou senha errados.'}); D.session = x.username; save(); cbs.forEach(f => f(me())); return wait({ok: true}); },
+    async signOut(){ D.session = null; save(); cbs.forEach(f => f(null)); },
+    async resetPassword(){ return wait({erro: 'No modo demonstração não tem e-mail.'}); },
+    async newPassword(){ return wait({erro: 'No modo demonstração não tem e-mail.'}); },
+    async catalog(){ const f = {}; D.copies.filter(c => c.copy_no === 1).forEach(c => f[c.card_id] = c.owner);
+      return wait({cards: ALL.map(e => ({id: e.id, issued: D.issued[e.id] || 0, tiragem: e.tipo === 'secreta' ? 5 : pauTiragem(e), release_at: e.tipo === 'secreta' ? null : e.lanc, ends_at: e.tipo === 'secreta' ? null : (fim(e) ? new Date(fim(e)).toISOString() : null)})), firsts: f}, 60); },
+    async day(){ const p = me(); return p ? wait(dayInfo(p), 40) : null; },
+    async player(name){ return wait(playerOf(D.profiles[(name || '').toLowerCase()]) || null); },
+    async start(card){ const p = me(); if (!p) return wait({erro: 'login'}); const e = ALL.find(x => x.id === card);
+      if (!e || e.tipo === 'secreta' || rel(e) > now()) return wait({erro: 'indisponivel'}); if (fim(e) && now() > fim(e)) return wait({erro: 'encerrada'});
+      const own = D.copies.find(c => c.owner === p.username && c.card_id === card); if (!own && (D.issued[card] || 0) >= pauTiragem(e)) return wait({erro: 'esgotada'});
+      const d = dayOf(now()); let bonus = false; if (p.last_day !== d){ p.streak = p.last_day === dayOf(now() - 864e5) ? p.streak + 1 : 1; bonus = p.streak % 5 === 0; if (bonus) p.bonus_day = d; p.last_day = d; p.xp += 10; }
+      const di = dayInfo(p); if (di.left <= 0){ save(); return wait({erro: 'sem_tentativas', left: 0}); }
+      const id = 'a' + now() + Math.random().toString(36).slice(2, 6); D.attempts.push({id, user: p.username, card, day: d, at: now()}); save(); return wait({id, left: di.left - 1, streak: p.streak, bonus}); },
+    async finish(id, ms){ const p = me(), a = D.attempts.find(x => x.id === id && p && x.user === p.username); if (!a || a.done) return wait({erro: 'tentativa'}); a.done = true;
+      const e = ALL.find(x => x.id === a.card), abs = Math.abs(ms); let won = abs <= WIN[e.cat - 1], xpg = 5, isnew = false, sold = false, firstHolo = false, secret = null;
+      let cp = D.copies.find(c => c.owner === p.username && c.card_id === e.id);
+      if (won){ if (cp){ const was = cp.holo; cp.best_ms = Math.min(cp.best_ms, abs); cp.holo = cp.holo || abs <= 5; if (cp.holo && !was){ xpg += 60; firstHolo = true; } }
+        else if ((D.issued[e.id] || 0) < pauTiragem(e)){ const n = (D.issued[e.id] || 0) + 1; D.issued[e.id] = n; cp = {card_id: e.id, owner: p.username, copy_no: n, holo: abs <= 5, best_ms: abs, created_at: now()}; D.copies.push(cp);
+          isnew = true; firstHolo = cp.holo; xpg += 40 + 20*e.cat + (cp.holo ? 60 : 0) + (n === 1 ? 150 : 0);
+          const s = PAU_SECRETAS.ban, mine = new Set(D.copies.filter(c => c.owner === p.username).map(c => c.card_id));
+          if (PAU_EPS.every(x => mine.has(x.id)) && !mine.has(s.id) && (D.issued[s.id] || 0) < 5){ const m = (D.issued[s.id] || 0) + 1; D.issued[s.id] = m; D.copies.push({card_id: s.id, owner: p.username, copy_no: m, holo: true, best_ms: 0, created_at: now()}); secret = s.id; xpg += 500; } }
+        else { won = false; sold = true; } }
+      p.xp += xpg; save();
+      return wait({won, ms, new: isnew, sold_out: sold, holo: !!(cp && cp.holo), first_holo: firstHolo, copy_no: cp ? cp.copy_no : null, best_ms: cp ? cp.best_ms : null, tiragem: e.tipo === 'secreta' ? 5 : pauTiragem(e), xp_gain: xpg, xp: p.xp, level: pnzLevel(p.xp), secret}, 250); },
+    async saveProfile(bio, avatar, featured){ const p = me(); if (!p) return wait({erro: 'login'}); if ((bio || '').length > 160) return wait({erro: 'bio'});
+      const mine = new Set(D.copies.filter(c => c.owner === p.username).map(c => c.card_id)); if ((featured || []).length > 3 || (featured || []).some(f => !mine.has(f))) return wait({erro: 'destaques'});
+      p.bio = bio || ''; p.avatar = avatar || {}; p.featured = featured || []; save(); return wait({ok: true}); },
+    async feed(){ return wait(D.copies.slice().sort((a, b) => b.created_at - a.created_at).slice(0, 30).map(c => ({username: c.owner, avatar: D.profiles[c.owner].avatar, card_id: c.card_id, copy_no: c.copy_no, holo: c.holo, created_at: new Date(c.created_at).toISOString()}))); },
+    async ranking(){ return wait(Object.values(D.profiles).map(p => { const cs = D.copies.filter(c => c.owner === p.username); return {username: p.username, avatar: p.avatar, xp: p.xp, level: pnzLevel(p.xp), cards: cs.length, holos: cs.filter(c => c.holo).length}; })
+      .sort((a, b) => b.xp - a.xp || b.cards - a.cards).slice(0, 50)); },
+    async search(q){ const s = (q || '').toLowerCase(); return wait(Object.values(D.profiles).filter(p => p.username.startsWith(s)).sort((a, b) => b.xp - a.xp).slice(0, 20).map(p => ({username: p.username, avatar: p.avatar, xp: p.xp, level: pnzLevel(p.xp)}))); },
+    _reset(){ D = fresh(); save(); }
+  };
+}
+const API = PNZ_CFG.supabaseUrl && PNZ_CFG.supabaseKey && window.supabase ? pnzLiveAPI() : pnzDemoAPI();
