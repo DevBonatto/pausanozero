@@ -33,7 +33,7 @@ const pauU = t => { const u = t - Math.floor(t/PAU_C + 1e-9)*PAU_C; return u < 0
 function pauMs(u, T){ let o = u - T.Ti; if (o > PAU_C/2) o -= PAU_C; return Math.round(o*1000); }
 // o ponteiro acompanha a queda (no vai e volta ele volta junto; no glitch ele pula junto); depois do zero segue na velocidade da categoria
 function pauPtr(u, T){ if (u >= T.Te) return 1 - pauSm((u - T.Te)/0.5); if (u < T.Tl) return 0; if (u < T.Ti) return 0.5*pauProg(pauGU(u, T), T); return Math.min(1, 0.5 + (u - T.Ti)/(2*T.tf)); }
-const pauTitle = ep => ['PAUSE QUANDO ' + ep.art + ' ' + ep.nome, (ep.plural ? 'CAÍREM' : 'CAIR') + ' NA PRIVADA'];
+const pauTitle = ep => ['PAUSE QUANDO ' + ep.art + ' ' + ep.nome, (ep.plural ? 'CAÍREM' : 'CAIR') + ' ' + (ep.cena && typeof PAU_CENAS !== 'undefined' && PAU_CENAS[ep.cena] ? PAU_CENAS[ep.cena].onde : 'NA PRIVADA')];
 const pauNum = n => String(n).padStart(3, '0'), pauDec = (x, d=2) => x.toFixed(d).replace('.', ',');
 const pauCl = x => Math.max(0, Math.min(1, x)), pauSm = x => { x = pauCl(x); return x*x*(3 - 2*x); }, pauRr = (a, b) => { const s = Math.sin(a*127.1 + b*311.7)*43758.5453; return s - Math.floor(s); };
 const pauBack = x => { x = pauCl(x); const c = 1.7; return 1 + (c + 1)*Math.pow(x - 1, 3) + c*Math.pow(x - 1, 2); };
@@ -172,6 +172,7 @@ function pauDrawObj(k, x, y, s, rot, u, st={}){ const g = PX(); g.save(); g.tran
   else if (k === 'peixe'){ const w = st.wig || 0; g.beginPath(); g.moveTo(-60, -40); g.lineTo(-104, -70 + 12*w); g.lineTo(-100, -12 + 12*w); g.closePath(); pFill('#FF7A1A');
     pEll(0, -40, 66, 40); pFill('#FF8A2A'); pEll(-6, -54, 30, 12, -0.2); pFill('#FFB066', 0); g.beginPath(); g.moveTo(-10, -78); g.quadraticCurveTo(10, -104, 30, -78); pFill('#FF7A1A', 7);
     pEll(32, -48, 13, 13); pFill('#FFFFFF', 6); pEll(35, -48, 6, 7); pFill(PAU_INK, 0); g.beginPath(); g.arc(52, -30, 8, 0.2, 2.6); g.lineWidth = 5; g.strokeStyle = PAU_INK; g.stroke(); }
+  else if (typeof PAU_XOBJ !== 'undefined' && PAU_XOBJ[k]) PAU_XOBJ[k](g, st, u);
   g.restore(); }
 // a luva amarela de borracha (desce de cima, segura, solta)
 function pauDrawGlove(x, y, open){ const g = PX(); g.save(); g.translate(x, y);
@@ -241,7 +242,7 @@ function pauDrawInWater(u, ep, T, sz){ const g = PX(), k = ep.obj, v = u - T.Ti,
   g.save(); g.beginPath(); g.rect(-200, -400, CW + 400, yw + 400); g.clip(); pauDrawObj(k, x, y, s2, rot, u, st); g.restore();
   g.save(); pEll(PAU_WX, yw, PAU_WRX, PAU_WRY); g.clip(); g.beginPath(); g.rect(-200, yw, CW + 400, 600); g.clip(); pauDrawObj(k, x, y, s2, rot, u, st);
   if (!pauFloats(k)) for (let q = 0; q < 8; q++){ const ph = (v*1.2 + pauRr(q, 3)) % 1; pEll(PAU_WX + 60*(pauRr(q, 1) - 0.5), y - 64*ph - 20, 7 + 5*pauRr(q, 2), 7 + 5*pauRr(q, 2)); pFill('rgba(255,255,255,0.7)', 3); }
-  g.globalAlpha = 0.42; g.fillStyle = '#1FA6E8'; g.fillRect(PAU_WX - PAU_WRX, yw, PAU_WRX*2, 200); g.restore();
+  const lq = pauLiq(ep); g.globalAlpha = lq.oa; g.fillStyle = lq.ov; g.fillRect(PAU_WX - PAU_WRX, yw, PAU_WRX*2, 200); g.restore();
   pauDrawWaterShine(u);
 }
 // a descarga: um redemoinho na água
@@ -255,7 +256,7 @@ function pauDrawSplash(u, ep, T){ const g = PX(), v = u - T.Ti; if (v < 0 || v >
   for (let k = 0; k < 3; k++){ const w = v - k*0.12; if (w < 0) continue; const s = 0.15 + 0.85*(1 - Math.exp(-w*3.5)); g.save(); g.globalAlpha = 0.9*Math.exp(-w*2.4); pEll(PAU_WX, yw, PAU_WRX*s, PAU_WRY*s); g.lineWidth = 7; g.strokeStyle = '#FFFFFF'; g.stroke(); g.restore(); }
   if (v > 0.02) for (let k = 0; k < 22; k++){ const a = Math.PI*(0.08 + 0.84*pauRr(k, seed)), sp = 380 + 520*pauRr(seed, k), vx = Math.cos(a)*sp*(k % 2 ? 1 : -1)*0.8, vy = -Math.sin(a)*sp*1.6;
     const x = PAU_WX + vx*v, y = yw - 10 + vy*v + 0.5*2600*v*v; if (y > yw + 20) continue; const rr = (9 + 12*pauRr(k, 7))*(1 - 0.5*v);
-    g.save(); g.translate(x, y); g.rotate(Math.atan2(vy + 2600*v, vx) + Math.PI/2); pEll(0, 0, rr, rr*1.6); pFill(k % 3 ? '#B8F6FF' : '#FFFFFF', 5); g.restore(); }
+    g.save(); g.translate(x, y); g.rotate(Math.atan2(vy + 2600*v, vx) + Math.PI/2); pEll(0, 0, rr, rr*1.6); pFill(k % 3 ? pauLiq(ep).drop : '#FFFFFF', 5); g.restore(); }
   if (v < 0.05) return;
   const p = pauBack(v/0.22)*(v > 0.85 ? Math.max(0, 1 - (v - 0.85)/0.3) : 1); if (p <= 0) return; const bx = PAU_WX + 250, by = PAU_WY - 250;
   g.save(); g.translate(bx, by); g.rotate(-0.12); g.scale(p, p); pStar(0, 0, 105, 160, 12, 0.1); pFill(PAU_Y, 10); pStar(0, 0, 80, 120, 12, 0.3); pFill(PAU_PINK, 0);
@@ -264,7 +265,8 @@ function pauDrawSplash(u, ep, T){ const g = PX(), v = u - T.Ti; if (v < 0 || v >
 // a cena inteira (fundo, privada, o ciclo, o splash), com o tranco da tela no impacto
 function pauDrawScene(u, ep, T){ const g = PX(), ui = u - T.Ti, sh = ui >= 0 && ui < 0.4 ? 22*Math.exp(-ui*9) : 0;
   const z = pauZoom(u, T); g.save(); g.translate(sh*Math.sin(u*93), 90 + sh*Math.cos(u*71)); if (z !== 1){ g.translate(PAU_WX, PAU_WY); g.scale(z, z); g.translate(-PAU_WX, -PAU_WY); }
-  pauDrawBathroom(); pauDrawDecor(ep); pauDrawToiletBack(); pauDrawHat(ep); pauDrawWaterShine(u);
+  const cena = ep.cena && typeof PAU_CENAS !== 'undefined' && PAU_CENAS[ep.cena];
+  if (cena) cena.draw(u, ep); else { pauDrawBathroom(); pauDrawDecor(ep); pauDrawToiletBack(); pauDrawHat(ep); } pauDrawWaterShine(u);
   pauDrawCycle(u, ep, T); pauDrawSwirl(u, T); pauDrawSplash(u, ep, T); pauRewindFx(u, T);
   g.restore();
   if (T.D.apagao && u < T.Ti && T.Ti - u < Math.min(0.3, 0.5*T.L)){ g.save(); g.globalAlpha = Math.sin(u*90) > 0 ? 0.92 : 0.6; g.fillStyle = '#05030C'; g.fillRect(0, 600, CW, 600); g.restore(); }
@@ -275,6 +277,9 @@ function pauDrawScene(u, ep, T){ const g = PX(), ui = u - T.Ti, sh = ui >= 0 && 
 // ---------------------------------------------------------------- a cara do perfil: topo (marca + categoria), o desafio, a régua do zero, o rodapé
 function pauDrawTop(ep){ const g = PX(), C = ep.cat, [nm, c, c2, dark] = PAU_CATS[C - 1];
   pStk(() => pRR(48, 232, 452, 84, 42), PAU_Y, 7, 9); pLogoIcon(94, 274, 28); pTxt('PAUSA NO ZERO', 138, 276, 48, PAU_INK, {al: 'left'});
+  if (ep.livre){ const lw = 352, lx = CW - 48 - lw, nv = PAU_NIV[C - 1]; pStk(() => pRR(lx, 232, lw, 84, 42), pGrad(0, 0, [[0, c], [1, c2]], lx, lx + lw), 7, 9);
+    pTxt('NÍVEL ' + C, lx + 34, 258, 26, dark ? 'rgba(27,21,48,0.75)' : 'rgba(255,255,255,0.85)', {al: 'left', w: '700', ls: 2});
+    pTxt(nv, lx + 34, 293, pFit(nv, 40, lw - 60), dark ? PAU_INK : '#FFFFFF', {al: 'left', st: dark ? 0 : 6}); return; }
   const lw = 352, lx = CW - 48 - lw; pStk(() => pRR(lx, 232, lw, 84, 42), pGrad(0, 0, [[0, c], [1, c2]], lx, lx + lw), 7, 9);
   pGem(lx + 50, 276, 30, C);
   pTxt('CATEGORIA', lx + 94, 258, 26, dark ? 'rgba(27,21,48,0.75)' : 'rgba(255,255,255,0.85)', {al: 'left', w: '700', ls: 2});
@@ -285,7 +290,7 @@ function pauCardCols(ep){ const [nm, c, c2] = PAU_CATS[ep.cat - 1];
   if (ep.tipo === 'secreta') return {frame: [[0, '#2A1F00'], [0.3, '#FFD21E'], [0.5, '#FFF6C8'], [0.7, '#FFD21E'], [1, '#2A1F00']], acc: PAU_Y, label: 'SECRETA'};
   if (ep.tipo === 'evento'){ const ev = (typeof PAU_EVENTS !== 'undefined' && PAU_EVENTS[ep.evento]) || {nome: 'EVENTO', cor: '#E8323C', cor2: '#1F9E4A'}; return {frame: [[0, ev.cor], [1, ev.cor2]], acc: ev.cor, label: 'EVENTO · ' + ev.nome}; }
   return {frame: [[0, c], [1, c2]], acc: PAU_Y, label: 'NORMAL'}; }
-function pauDrawType(ep){ const site = typeof PAU_SITE !== 'undefined' && PAU_SITE, normal = !ep.tipo || ep.tipo === 'normal'; if (normal && !site) return 0;
+function pauDrawType(ep){ if (ep.livre) return 0; const site = typeof PAU_SITE !== 'undefined' && PAU_SITE, normal = !ep.tipo || ep.tipo === 'normal'; if (normal && !site) return 0;
   const g = PX(), col = pauCardCols(ep), tir = site && typeof pauTiragem === 'function' ? pauTiragem(ep) + ' CÓPIAS' : '';
   const s = ep.relampago && site ? 'RELÂMPAGO · 24 H · ' + tir : normal ? '1ª EDIÇÃO · ' + tir : (ep.tipo === 'especial' ? (site ? 'ESPECIAL · ' + tir : 'CARTA ESPECIAL') : (site ? 'EVENTO · ' + tir : col.label)), w = pW(s, 34) + 50, x1 = CW - 56;
   const fl = ep.relampago && site ? PAU_PINK : normal ? PAU_Y : pGrad(0, 0, col.frame, x1 - w, x1), dk = normal && !(ep.relampago && site);
@@ -318,16 +323,17 @@ function pauDrawRuler(x0, x1, y, u, T, ms){ const g = PX(), w = x1 - x0, cx = (x
   pTxt('-' + Math.round(T.tf*1000) + ' ms', x0 + 14, y + 44, 22, PAU_LIL, {al: 'left', w: '700'}); pTxt('+' + Math.round(T.tf*1000) + ' ms', x1 - 14, y + 44, 22, PAU_LIL, {al: 'right', w: '700'}); }
 function pauDrawPanel(u, ep, T, ms){ const g = PX(), C = ep.cat, [nm, c] = PAU_CATS[C - 1], x0 = 56, x1 = 900, y0 = 1176, y1 = 1450, near = Math.abs(ms) <= 34;
   pStk(() => pRR(x0, y0, x1 - x0, y1 - y0, 34), PAU_INK, 0, 12); pRR(x0, y0, x1 - x0, y1 - y0, 34); g.lineWidth = 6; g.strokeStyle = near ? PAU_Y : c; g.stroke();
-  const [lab, col] = pauVerdict(ms), mst = pauMsTxt(ms);
+  const [lab, col] = ep.livre && ms === 0 ? ['CRAVOU!', PAU_GRN] : pauVerdict(ms), mst = pauMsTxt(ms);
   pTxt(mst, x0 + 34, y0 + 62, pFit(mst, 96, 470), col, {al: 'left'}); pTxt(lab, x1 - 34, y0 + 66, pFit(lab, 54, 300), col, {al: 'right', w: '800'});
   pauDrawRuler(x0 + 30, x1 - 30, y0 + 140, u, T, ms);
   // os números da liga: o tempo do ponteiro, a velocidade, a dificuldade
   const yl = y0 + 218, yv = y0 + 249;
   pTxt('PONTEIRO', x0 + 36, yl, 24, PAU_LIL, {al: 'left', w: '700', ls: 2}); pTxt(pauDec(T.tf) + ' s', x0 + 36, yv, 36, '#FFFFFF', {al: 'left'});
   pTxt('VELOCIDADE', x0 + 250, yl, 24, PAU_LIL, {al: 'left', w: '700', ls: 2}); pTxt('×' + pauDec(T.D.vel, 1), x0 + 250, yv, 36, '#FFFFFF', {al: 'left'});
-  pTxt('CATEGORIA ' + C + '/' + PAU_NCAT, x0 + 470, yl, 24, PAU_LIL, {al: 'left', w: '700', ls: 2});
+  pTxt((ep.livre ? 'NÍVEL ' : 'CATEGORIA ') + C + '/' + PAU_NCAT, x0 + 470, yl, 24, PAU_LIL, {al: 'left', w: '700', ls: 2});
+  if (ep.livre){ for (let k = 0; k < PAU_NCAT; k++){ pRR(x0 + 472 + k*52, yv - 14, 40, 26, 13); pFill(k < C ? PAU_CATS[k][1] : 'rgba(255,255,255,0.12)', 4); } return; }
   for (let k = 0; k < PAU_NCAT; k++) pGem(x0 + 488 + k*52, yv - 2, 19, k + 1, k < C ? 1 : 0.22); }
-function pauDrawFooter(ep){ pTxt('@pausanozero', 60, 1490, 34, '#FFFFFF', {al: 'left', st: 8}); pTxt((typeof PAU_SITE !== 'undefined' && PAU_SITE ? 'CARTA Nº ' + pauNum(ep.num) + ' NO SITE' : 'VALE A CARTA Nº ' + pauNum(ep.num)), 900, 1490, 34, pauCardCols(ep).acc, {al: 'right', st: 8}); }
+function pauDrawFooter(ep){ pTxt('@pausanozero', 60, 1490, 34, '#FFFFFF', {al: 'left', st: 8}); if (ep.livre){ pTxt(ep.rodape || 'CARTA NOVA TODO DIA 12H', 900, 1490, 34, PAU_Y, {al: 'right', st: 8}); return; } pTxt((typeof PAU_SITE !== 'undefined' && PAU_SITE ? 'CARTA Nº ' + pauNum(ep.num) + ' NO SITE' : 'VALE A CARTA Nº ' + pauNum(ep.num)), 900, 1490, 34, pauCardCols(ep).acc, {al: 'right', st: 8}); }
 function pauDrawHud(u, ep, T, ms){ pauDrawTitle(ep); pauDrawTop(ep); const tw = pauDrawType(ep); pauDrawTricks(ep, T, tw ? Math.max(260, 860 - tw - 140) : 760); pauDrawPanel(u, ep, T, ms); pauDrawFooter(ep); }
 
 // ---------------------------------------------------------------- a carta colecionável (só no quadro do 0 ms): a imagem cravada, a categoria, o troféu, os números
@@ -402,8 +408,61 @@ let PAU_SNAP = null;
 function pauSnapCanvas(){ if (!PAU_SNAP){ PAU_SNAP = document.createElement('canvas'); PAU_SNAP.width = CW; PAU_SNAP.height = CH; } return PAU_SNAP; }
 function pauSnap(ep, T){ const sn = pauSnapCanvas(), keep = G; G = sn.getContext('2d'); G.setTransform(1, 0, 0, 1, 0, 0); G.clearRect(0, 0, CW, CH); pauDrawScene(T.Ti, ep, T); G = keep; return sn; }
 function pauDraw(ctx, ep, t){ const T = pauTimes(ep), u = pauU(t), ms = pauMs(u, T);
+  if (ms === 0 && ep.livre){ G = ctx; G.setTransform(1, 0, 0, 1, 0, 0); pauDrawZeroLivre(ep, T); return {ms, T}; }
   if (ms === 0){ const sn = pauSnap(ep, T); G = ctx; G.setTransform(1, 0, 0, 1, 0, 0); pauDrawCardScreen(ep, T, sn); return {ms, T}; }
   G = ctx; G.setTransform(1, 0, 0, 1, 0, 0); pauDrawScene(u, ep, T); pauDrawHud(u, ep, T, ms); return {ms, T}; }
 // só a carta (fundo transparente), pra coleção e pro jogo
 function pauCardImage(ep, scale=1){ const T = pauTimes(ep), sn = pauSnap(ep, T), c = document.createElement('canvas'); c.width = Math.round((PAU_CW + 24)*scale); c.height = Math.round((PAU_CH + 24)*scale);
   const keep = G; G = c.getContext('2d'); G.setTransform(scale, 0, 0, scale, 0, 0); pauDrawCard(ep, T, sn); G = keep; return c; }
+
+// ======================= MODO LIVRE: os vídeos extras (sem carta, sem selo): cenários e itens novos, só o desafio da régua
+const PAU_NIV = ['FÁCIL', 'MÉDIO', 'DIFÍCIL', 'MUITO DIFÍCIL', 'INSANO', 'IMPOSSÍVEL'];
+const PAU_LIQ0 = {ov: '#1FA6E8', oa: 0.42, drop: '#B8F6FF'};
+function pauLiq(ep){ const c = ep && ep.cena && PAU_CENAS[ep.cena]; return (c && c.liq) || PAU_LIQ0; }
+function pauSteam(u, xs, y0, a=0.5){ const g = PX(); g.save(); g.strokeStyle = 'rgba(255,255,255,' + a + ')'; g.lineWidth = 12; g.lineCap = 'round';
+  xs.forEach((x, i) => { const ph = u*2.2 + i*1.7; g.beginPath(); for (let k = 0; k <= 20; k++){ const t = k/20, yy = y0 - t*230, xx = x + 22*Math.sin(ph + t*6); k ? g.lineTo(xx, yy) : g.moveTo(xx, yy); } g.globalAlpha = 0.9; g.stroke(); }); g.restore(); }
+const PAU_CENAS = {
+  cafe: {onde: 'NO CAFÉ', liq: {ov: '#4A2812', oa: 0.85, drop: '#C9905A'}, draw(u, ep){ const g = PX(), x = PAU_WX, y = PAU_WY;
+    g.fillStyle = pGrad(0, CH, [[0, '#FFC36B'], [0.6, '#FF8A4C'], [1, '#E8603C']]); g.fillRect(-60, -160, CW + 120, CH + 220);
+    g.fillStyle = 'rgba(255,255,255,0.13)'; for (let xx = -60; xx < CW + 60; xx += 140) g.fillRect(xx, -160, 70, 1310);
+    const rg = g.createRadialGradient(540, 820, 40, 540, 820, 620); rg.addColorStop(0, 'rgba(255,255,255,0.4)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = rg; g.fillRect(0, 200, CW, 1100);
+    // o quadro do cardápio e a prateleira com xícaras
+    pStk(() => pRR(52, 610, 250, 290, 18), '#8A5530', 7, 10); pRR(70, 628, 214, 254, 10); pFill('#24352D', 0);
+    pTxt('CARDÁPIO', 177, 666, 32, '#FFFFFF', {w: '800'}); [['CAFÉ', '5'], ['COXINHA', '8'], ['PÃO DE QUEIJO', '6'], ['BOLO', '9']].forEach(([a, b], i) => { pTxt(a, 86, 716 + i*42, 22, '#DDEBE2', {al: 'left', w: '700'}); pTxt(b, 268, 716 + i*42, 22, PAU_Y, {al: 'right', w: '700'}); });
+    pRR(790, 820, 240, 18, 9); pFill('#8A5530', 6); [[830, '#2EE8F0'], [910, PAU_Y], [990, '#FF3D7F']].forEach(([cx, c]) => { pRR(cx - 30, 770, 60, 50, 12); pFill(c, 6); g.beginPath(); g.arc(cx + 34, 794, 14, -1.2, 1.2); g.lineWidth = 7; g.strokeStyle = PAU_INK; g.stroke(); });
+    // a mesa
+    g.fillStyle = pGrad(1150, CH, [[0, '#B5703F'], [1, '#6E3A1C']]); g.fillRect(-60, 1150, CW + 120, CH);
+    g.strokeStyle = 'rgba(40,16,4,0.3)'; g.lineWidth = 5; for (let yy = 1190, d = 50; yy < CH; yy += d, d *= 1.3){ g.beginPath(); g.moveTo(-60, yy); g.lineTo(CW + 60, yy); g.stroke(); }
+    g.fillStyle = PAU_INK; g.fillRect(-60, 1144, CW + 120, 12);
+    // o pires e a caneca gigante (com a marca)
+    pEll(x, y + 236, 340, 70); pFill('#FFFFFF'); pEll(x, y + 230, 250, 44); pFill('#E9E4F4', 6);
+    g.beginPath(); g.ellipse(x + 250, y + 100, 86, 74, 0, -Math.PI/2, Math.PI/2); g.lineWidth = 52; g.strokeStyle = PAU_INK; g.stroke(); g.lineWidth = 34; g.strokeStyle = '#FF3D7F'; g.stroke();
+    g.beginPath(); g.moveTo(x - 245, y); g.lineTo(x - 224, y + 190); g.quadraticCurveTo(x - 216, y + 232, x - 170, y + 234); g.lineTo(x + 170, y + 234); g.quadraticCurveTo(x + 216, y + 232, x + 224, y + 190); g.lineTo(x + 245, y); g.closePath();
+    pFill(pGrad(0, 0, [[0, '#C21E5A'], [0.3, '#FF3D7F'], [0.55, '#FF7AA8'], [1, '#C21E5A']], x - 245, x + 245));
+    pLogoIcon(x - 120, y + 140, 40);
+    pEll(x, y, 245, 98); pFill('#FF5C92'); pEll(x, y + 2, 228, 84); pFill('#FFF4F8', 6);
+    pEll(x, y + 8, 214, 74); pFill(pGrad(y - 66, y + 82, [[0, '#B8794A'], [1, '#4A2812']]), 6);
+    g.save(); g.globalAlpha = 0.55; pEll(x, y + 8, 196, 64); g.lineWidth = 12; g.strokeStyle = '#E0AA70'; g.stroke(); g.restore();
+    pauSteam(u, [x - 120, x + 130], y - 90, 0.45); } },
+};
+const PAU_XOBJ = {
+  coxinha(g){ const path = () => { g.beginPath(); g.moveTo(0, -205); g.bezierCurveTo(20, -172, 86, -112, 82, -58); g.bezierCurveTo(78, -10, 38, 0, 0, 0); g.bezierCurveTo(-38, 0, -78, -10, -82, -58); g.bezierCurveTo(-86, -112, -20, -172, 0, -205); g.closePath(); };
+    const gr = g.createRadialGradient(-24, -96, 10, 0, -70, 120); gr.addColorStop(0, '#FFD27A'); gr.addColorStop(0.6, '#EA9A3C'); gr.addColorStop(1, '#B5621F'); path(); pFill(gr);
+    g.save(); path(); g.clip(); for (let q = 0; q < 34; q++){ pEll(-76 + 152*pauRr(q, 3), -196 + 190*pauRr(q, 4), 4 + 3*pauRr(q, 5), 3 + 2*pauRr(q, 6)); g.fillStyle = q % 2 ? 'rgba(130,60,14,0.55)' : 'rgba(255,235,170,0.7)'; g.fill(); } g.restore();
+    path(); g.lineWidth = 9; g.strokeStyle = PAU_INK; g.stroke(); pEll(-34, -98, 13, 34, 0.3); pFill('rgba(255,255,255,0.35)', 0); },
+};
+Object.assign(PAU_SPLASH, {coxinha: 'TCHOF!'});
+// o quadro do 0 ms no modo livre: a cena congelada no impacto + a comemoração (sem carta)
+function pauDrawZeroLivre(ep, T){ const g = PX(); pauDrawScene(T.Ti, ep, T);
+  g.save(); g.globalAlpha = 0.3; g.fillStyle = '#140C2A'; g.fillRect(0, 0, CW, CH); g.restore();
+  g.save(); g.translate(540, 900); for (let k = 0; k < 24; k++){ g.rotate(Math.PI/12); g.fillStyle = k % 2 ? 'rgba(255,255,255,0.10)' : 'rgba(255,210,30,0.14)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(-120, -1500); g.lineTo(120, -1500); g.closePath(); g.fill(); } g.restore();
+  const cols = [PAU_Y, PAU_PINK, PAU_CY, PAU_GRN, '#FFFFFF'];
+  for (let k = 0; k < 90; k++){ const cx = 20 + 1040*pauRr(k, 21), cy = 330 + 1500*pauRr(k, 22); if (cx > 150 && cx < 930 && cy > 620 && cy < 1460) continue; g.save(); g.translate(cx, cy); g.rotate(pauRr(k, 23)*6); g.fillStyle = cols[k % 5]; g.fillRect(-12, -6, 24, 12); g.restore(); }
+  pauDrawTop(ep);
+  pStk(() => pRR(40, 340, CW - 80, 262, 40), PAU_INK, 0, 12);
+  pTxt('VOCÊ PAUSOU NO', 540, 408, pFit('VOCÊ PAUSOU NO', 92, CW - 150), '#FFFFFF', {st: 18}); pTxt('QUADRO EXATO!', 540, 494, pFit('QUADRO EXATO!', 92, CW - 150), PAU_Y, {st: 18});
+  const sub = 'NINGUÉM VAI ACREDITAR: PRINTA!', w = pW(sub, 46) + 60; g.save(); g.translate(CW/2, 588); g.rotate(-0.02); pStk(() => pRR(-w/2, -36, w, 72, 22), PAU_PINK, 7, 7); pTxt(sub, 0, 2, 46, '#FFFFFF'); g.restore();
+  g.save(); g.translate(812, 790); g.rotate(0.1); pStar(0, 0, 120, 170, 14, 0.1); pFill(PAU_GRN, 10); pStar(0, 0, 98, 136, 14, 0.3); pFill(PAU_Y, 0); pTxt('0 ms', 0, 6, 92, PAU_INK); g.restore();
+  pauDrawPanel(T.Ti, ep, T, 0); pauDrawFooter(ep);
+  sticker2('COMENTA "CRAVEI" SE PAUSOU AQUI', 540, 1640, 42, PAU_Y, PAU_INK);
+  pTxt('CARTA NOVA TODO DIA 12H · pausanozero.com.br', 540, 1730, 34, '#FFFFFF', {st: 9}); }

@@ -207,8 +207,9 @@ async function renderPerfil(){ const own = !ST.other || (ST.user && ST.other ===
   const cs = p.copies, normal = cs.filter(c => E(c.card_id) && E(c.card_id).tipo !== 'secreta'), bests = normal.map(c => c.best_ms);
   $('#sCards').textContent = cs.length; $('#sHolo').textContent = cs.filter(c => c.holo).length; $('#sBest').textContent = bests.length ? Math.min(...bests) : '—'; $('#sStreak').textContent = p.streak || 0;
   const byId = {}; cs.forEach(c => byId[c.card_id] = c); const feat = (p.featured || []).filter(id => byId[id] && E(id)).slice(0, 3);
-  $('#pFeat').innerHTML = [0, 1, 2].map(i => feat[i] ? '<button class="cardbtn" data-id="' + feat[i] + '">' + tile(E(feat[i]), {holo: byId[feat[i]].holo}) + '</button>' : '<span class="ph">' + (own ? 'Escolha em<br>Editar perfil' : '—') + '</span>').join('');
+  $('#pFeat').innerHTML = [0, 1, 2].map(i => feat[i] ? '<button class="cardbtn" data-id="' + feat[i] + '">' + tile(E(feat[i]), {holo: byId[feat[i]].holo}) + '</button>' : (own ? '<button class="ph phb" type="button">' + (normal.length ? '<b>+</b>Toque pra<br>escolher' : 'Sua carta<br>aparece aqui') + '</button>' : '<span class="ph">—</span>')).join('');
   $('#pFeat').querySelectorAll('.cardbtn').forEach(b => b.onclick = () => openViewer(E(b.dataset.id), byId[b.dataset.id], p.username));
+  $('#pFeat').querySelectorAll('.phb').forEach(b => b.onclick = () => { if (!normal.length){ toast('Quando você pegar cartas, escolhe aqui as 3 favoritas pra mostrar no perfil.', 4000); return; } openEdit(); setTimeout(() => { const f = $('#ePick'); if (f) f.closest('.field').scrollIntoView({behavior: 'smooth', block: 'center'}); }, 60); });
   if (own) privRender(); renderInv(); }
 // seguir / deixar de seguir
 async function doFollow(p){ if (!ST.user){ go('#criar'); toast('Crie sua conta pra seguir jogadores.'); return; } const b = $('#pFol'); if (b) b.disabled = true;
@@ -256,7 +257,7 @@ function edRender(){ const p = ST.me, L = p.level, cri = isCri(p);
   $('#eBioN').textContent = $('#eBio').value.length + '/160';
   const own = p.copies.filter(c => E(c.card_id)).sort((a, b) => E(b.card_id).cat - E(a.card_id).cat || E(a.card_id).num - E(b.card_id).num);
   $('#ePick').innerHTML = own.length ? own.map(c => '<button data-id="' + c.card_id + '" aria-pressed="' + ED.feat.includes(c.card_id) + '" aria-label="' + esc(E(c.card_id).conq) + '">' + tile(E(c.card_id), {holo: c.holo}) + '</button>').join('') : '';
-  $('#ePickMsg').textContent = own.length ? 'Toque pra escolher até 3. Elas aparecem no topo do seu perfil.' : 'Quando você pegar cartas, dá pra escolher as favoritas aqui.';
+  $('#ePick').hidden = !own.length; $('#ePickMsg').textContent = own.length ? 'Toque pra escolher até 3. Elas aparecem no topo do seu perfil.' : 'Você ainda não tem cartas. Quando pegar a primeira, ela aparece aqui pra você escolher.';
   $('#eFeatN').textContent = ED.feat.length + '/3';
   $('#ePick').querySelectorAll('button').forEach(b => b.onclick = () => { const id = b.dataset.id; if (ED.feat.includes(id)) ED.feat = ED.feat.filter(x => x !== id); else if (ED.feat.length < 3) ED.feat.push(id); else { toast('Máximo de 3 destaques.'); return; } edRender(); }); }
 $('#eBio').addEventListener('input', () => $('#eBioN').textContent = $('#eBio').value.length + '/160');
