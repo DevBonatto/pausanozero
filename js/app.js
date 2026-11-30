@@ -178,7 +178,7 @@ function renderInv(){ const p = SHOWN; if (!p) return; document.querySelectorAll
   $('#pInv').querySelectorAll('.cardbtn').forEach(b => b.onclick = () => openViewer(E(b.dataset.id), byId[b.dataset.id], p.username)); }
 document.querySelectorAll('#pFilt button').forEach(b => b.onclick = () => { ST.invF = b.dataset.f; renderInv(); });
 $('#pJoin').onclick = () => go('#criar'); $('#pLogin').onclick = () => go('#entrar');
-$('#pOut').onclick = async () => { await API.signOut(); ST.user = null; ST.me = null; ST.day = null; toast('Você saiu da conta.'); go('#hoje'); };
+$('#pOut').onclick = async () => { await API.signOut(); ST.user = null; ST.me = null; ST.day = null; toast('Você saiu da conta.'); go('#hoje'); setTimeout(() => openAuth('entrar', true), 50); };
 const sndBtn = () => { const on = soundOn(); $('#snd').setAttribute('aria-pressed', on); $('#snd').textContent = on ? 'Ligado' : 'Desligado'; };
 $('#snd').onclick = () => { try { localStorage.setItem('pnz-som', soundOn() ? '0' : '1'); } catch(e){} sndBtn(); }; sndBtn();
 
@@ -209,13 +209,18 @@ $('#eSave').onclick = async () => { const b = $('#eSave'); b.disabled = true; $(
   if (r && r.ok){ $('#edit').hidden = true; await loadMe(); toast('Perfil salvo.'); renderWho(); renderPerfil(); } else $('#eMsg').textContent = PNZ_ERR[r && r.erro] || PNZ_ERR.rede; };
 
 // ---------------------------------------------------------------- entrar / criar conta / nova senha
-function openAuth(mode){ const m = mode === 'entrar' ? 'login' : mode === 'nova' ? 'new' : 'join'; $('#auth').hidden = false;
+function openAuth(mode, full){ const m = mode === 'entrar' ? 'login' : mode === 'nova' ? 'new' : 'join'; $('#auth').hidden = false; $('#auth').classList.toggle('full', !!full); if (full) window.scrollTo(0, 0);
   $('#aTabJoin').setAttribute('aria-selected', m === 'join'); $('#aTabLogin').setAttribute('aria-selected', m === 'login'); document.querySelector('#auth .tabs2').hidden = m === 'new';
   $('#aJoin').hidden = m !== 'join'; $('#aLogin').hidden = m !== 'login'; $('#aNew').hidden = m !== 'new'; $('#aTitle').textContent = m === 'new' ? 'Nova senha' : m === 'login' ? 'Entrar' : 'Criar conta';
   ['#jMsg', '#lMsg', '#nMsg'].forEach(s => { $(s).textContent = ''; $(s).classList.remove('good'); }); setTimeout(() => { const f = m === 'join' ? '#jUser' : m === 'login' ? '#lMail' : '#nPass'; try { $(f).focus(); } catch(e){} }, 60); }
-function closeAuth(){ $('#auth').hidden = true; if (/^#(entrar|criar)$/.test(location.hash)) history.replaceState(null, '', '#' + ST.view); }
+function closeAuth(){ $('#auth').hidden = true; $('#auth').classList.remove('full'); if (/^#(entrar|criar)$/.test(location.hash)) history.replaceState(null, '', '#' + ST.view); }
+$('#aSkip').onclick = () => { try { sessionStorage.setItem('pnz-olhar', '1'); } catch(e){} closeAuth(); };
+const hadAccount = () => { try { return localStorage.getItem('pnz-conta') === '1'; } catch(e){ return false; } };
+// quem chega sem estar logado cai direto na tela de entrar / criar conta (menos quando abre o link do perfil ou do álbum de alguém)
+function landing(){ if (ST.user) return; let skip = false; try { skip = sessionStorage.getItem('pnz-olhar') === '1'; } catch(e){} if (skip) return;
+  const h = location.hash.replace(/^#\/?/, ''); if (h.startsWith('u/') || /^album\/[^/]+\/./.test(h) || h === 'nova') return; openAuth(hadAccount() ? 'entrar' : 'criar', true); }
 $('#aClose').onclick = closeAuth; $('#auth').addEventListener('click', ev => { if (ev.target.id === 'auth') closeAuth(); });
-$('#aTabJoin').onclick = () => openAuth('criar'); $('#aTabLogin').onclick = () => openAuth('entrar');
+$('#aTabJoin').onclick = () => openAuth('criar', $('#auth').classList.contains('full')); $('#aTabLogin').onclick = () => openAuth('entrar', $('#auth').classList.contains('full'));
 let UQ = 0; $('#jUser').addEventListener('input', () => { const i = $('#jUser'), v = i.value.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 15); if (v !== i.value) i.value = v; const m = $('#jUserMsg'), k = ++UQ; m.className = '';
   if (v.length < 3){ m.textContent = '3 a 15 letras, números ou _. Vai aparecer nas suas cartas.'; return; }
   m.textContent = 'Conferindo…'; setTimeout(async () => { if (k !== UQ) return; const ok = await API.usernameFree(v); if (k !== UQ) return; m.className = ok ? 'good' : 'bad'; m.textContent = ok === null ? '' : ok ? '@' + v + ' está livre.' : '@' + v + ' já tem dono. Tente outro.'; }, 350); });
@@ -231,7 +236,7 @@ $('#lForgot').onclick = async () => { const em = $('#lMail').value.trim(), msg =
   const r = await API.resetPassword(em); msg.classList.toggle('good', !!r.ok); msg.textContent = r.ok ? 'Se esse e-mail tiver conta, chega um link pra criar uma senha nova.' : r.erro; };
 $('#aNew').onsubmit = async ev => { ev.preventDefault(); const pw = $('#nPass').value, msg = $('#nMsg'); if (pw.length < 6){ msg.textContent = 'A senha precisa ter pelo menos 6 caracteres.'; return; }
   const r = await API.newPassword(pw); if (r.erro){ msg.textContent = r.erro; return; } toast('Senha nova salva.'); closeAuth(); };
-async function afterLogin(){ ST.user = API.user(); await loadMe(); }
+async function afterLogin(){ ST.user = API.user(); try { localStorage.setItem('pnz-conta', '1'); } catch(e){} await loadMe(); }
 
 // ---------------------------------------------------------------- ver a carta: inclina com o dedo, reflexo, holo, vira pra ver o verso
 function cardBack(e, c, owner){ const cv = document.createElement('canvas'); cv.width = PAU_CW + 24; cv.height = PAU_CH + 24; const keep = G; G = cv.getContext('2d'); const g = G, W = PAU_CW, H = PAU_CH, col = pauCardCols(e), st = setOf(e.set);
@@ -342,7 +347,7 @@ function blip(won){ if (!soundOn()) return; try { const AC = window.AudioContext
   await Promise.all([document.fonts.load('800 40px PNZ'), document.fonts.load('700 40px PNZ')]).catch(() => {});
   try { ST.user = await API.init(); } catch(e){ ST.user = null; }
   try { await loadCatalog(); } catch(e){ toast(PNZ_ERR.rede, 4000); }
-  await loadMe(); route(); window.__pnzReady = true;
+  await loadMe(); route(); landing(); window.__pnzReady = true;
   API.onAuth(async (u, ev) => { if (ev === 'PASSWORD_RECOVERY'){ openAuth('nova'); return; } const was = ST.user && ST.user.username; ST.user = u; if ((u && u.username) !== was){ await loadMe(); if ($('#game').hidden) render(ST.view); } });
   // quando chega a hora de uma carta nova (ou acaba uma relâmpago), a tela se atualiza sozinha
   let lastToday = todayCard() && todayCard().id;

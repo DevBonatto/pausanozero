@@ -182,6 +182,18 @@ h3.s{font-family:var(--display);font-weight:800;font-size:20px;letter-spacing:.6
 .modal{position:fixed;inset:0;z-index:50;background:rgba(10,6,22,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:flex-end;justify-content:center}
 .msheet{width:100%;max-width:560px;max-height:92dvh;overflow:auto;background:var(--surface);border:2px solid var(--line);border-bottom:0;border-radius:24px 24px 0 0;padding:18px max(16px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
 .mhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+/* a tela de entrada (quem chega sem conta cai direto aqui) */
+.modal.full{align-items:stretch;background:radial-gradient(900px 600px at 50% -8%,#4A1F8F 0%,rgba(74,31,143,0) 65%),var(--ink);backdrop-filter:none;-webkit-backdrop-filter:none}
+.modal.full .msheet{max-height:none;min-height:100dvh;border:0;border-radius:0;background:transparent;padding-top:calc(18px + env(safe-area-inset-top,0px))}
+.modal.full .mhead{display:none}
+.hero{display:none;text-align:center;margin:4px 0 18px}
+.modal.full .hero{display:block}
+.hero .mark{width:64px;height:64px;margin:0 auto 10px;border-width:7px} .hero .mark span{width:30px;height:30px;gap:5px} .hero .mark i{width:5px;height:13px}
+.hero h1{font-family:var(--display);font-weight:800;font-size:clamp(34px,10vw,46px);line-height:1;margin:0;text-shadow:3px 4px 0 var(--shadow)}
+.hero p{color:var(--muted);margin:8px auto 12px;max-width:34ch}
+.hero .chips{margin-bottom:0}
+.skip{display:none;text-align:center;margin-top:16px}
+.modal.full .skip{display:block}
 .mhead h2{font-family:var(--display);font-weight:800;font-size:26px;margin:0;text-transform:uppercase}
 .x{width:40px;height:40px;border-radius:50%;border:2px solid var(--line);background:var(--surface2);cursor:pointer;font-size:16px;flex:none}
 .field{display:block;margin-bottom:12px}
@@ -390,6 +402,7 @@ body.playing .top,body.playing .demobar,body.playing .nav{display:none!important
 <div class="modal" id="auth" hidden role="dialog" aria-modal="true" aria-labelledby="aTitle">
   <div class="msheet">
     <div class="mhead"><h2 id="aTitle">Sua conta</h2><button class="x" id="aClose" aria-label="Fechar">✕</button></div>
+    <div class="hero"><div class="mark" aria-hidden="true"><span><i></i><i></i></span></div><h1>PAUSA NO ZERO</h1><p>Crie sua conta pra pegar as cartas. O seu nome vai impresso em cada cópia que você conquistar.</p><div class="chips"><span class="chip hot">tiragem limitada</span><span class="chip">3 tentativas por dia</span><span class="chip">grátis</span></div></div>
     <div class="tabs2" role="tablist"><button role="tab" id="aTabJoin" aria-selected="true">Criar conta</button><button role="tab" id="aTabLogin" aria-selected="false">Entrar</button></div>
     <form id="aJoin" novalidate>
       <label class="field"><span>Nome de usuário</span><div class="at"><input id="jUser" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="15" required></div><small id="jUserMsg">3 a 15 letras, números ou _. Vai aparecer nas suas cartas.</small></label>
@@ -410,6 +423,7 @@ body.playing .top,body.playing .demobar,body.playing .nav{display:none!important
       <p class="msg" id="nMsg" role="alert"></p>
       <button class="btn go" type="submit">SALVAR SENHA</button>
     </form>
+    <p class="skip"><button class="linkbtn" type="button" id="aSkip">Só dar uma olhada no site</button></p>
   </div>
 </div>
 
@@ -436,13 +450,13 @@ body.playing .top,body.playing .demobar,body.playing .nav{display:none!important
   <a href="#perfil" data-v="perfil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Perfil</a>
 </nav>
 
-<script src="js/supabase.js?v=202611301310"></script>
-<script src="js/config.js?v=202611301310"></script>
-<script src="js/game.js?v=202611301310"></script>
-<script src="js/audio.js?v=202611301310"></script>
-<script src="js/eps.js?v=202611301310"></script>
-<script src="js/avatar.js?v=202611301310"></script>
-<script src="js/api.js?v=202611301310"></script>
-<script src="js/app.js?v=202611301310"></script>
+<script src="js/supabase.js?v=202611301313"></script>
+<script src="js/config.js?v=202611301313"></script>
+<script src="js/game.js?v=202611301313"></script>
+<script src="js/audio.js?v=202611301313"></script>
+<script src="js/eps.js?v=202611301313"></script>
+<script src="js/avatar.js?v=202611301313"></script>
+<script src="js/api.js?v=202611301313"></script>
+<script src="js/app.js?v=202611301313"></script>
 </body>
 </html>
