@@ -125,10 +125,14 @@ $$;
 create or replace function public.set_collection_start(p_col text, p_start timestamptz) returns void
 language sql security definer set search_path = public as $$
   update public.collections set starts_at = p_start where id = p_col;
-  update public.cards set
-    release_at = case when day_offset is null then null else p_start + make_interval(days => day_offset) end,
-    ends_at = case when hours_live is not null then p_start + make_interval(days => day_offset) + make_interval(hours => hours_live) else event_end end
+  update public.cards set release_at = case when day_offset is null then null else p_start + make_interval(days => day_offset) end
   where collection_id = p_col;
+  -- prazo de cada carta (de todas as coleções): relâmpago fica X horas, evento vai até a data dele,
+  -- e toda carta fecha quando a coleção seguinte começa (as cópias que sobraram somem: vira a tiragem final)
+  update public.cards k set ends_at = nullif(least(
+      coalesce(case when k.hours_live is not null then k.release_at + make_interval(hours => k.hours_live) else k.event_end end, 'infinity'::timestamptz),
+      coalesce((select min(c2.starts_at) from public.collections c1 join public.collections c2 on c2.num > c1.num
+                where c1.id = k.collection_id and c2.starts_at is not null), 'infinity'::timestamptz)), 'infinity'::timestamptz);
 $$;
 revoke execute on function public.set_collection_start(text, timestamptz) from public, anon, authenticated;
 
@@ -342,7 +346,7 @@ insert into public.cards (id, collection_id, num, cat, tipo, tiragem, win_ms, im
   ('ban019', 'ban', 19, 3, 'evento', 100, 40, 1633, 18, null, '2026-12-26 00:00:00-03'::timestamptz),
   ('ban020', 'ban', 20, 5, 'normal', 15, 22, 1667, 19, null, null),
   ('ban021', 'ban', 21, 6, 'normal', 5, 15, 1800, 20, null, null),
-  ('ban000', 'ban', 0, 6, 'secreta', 5, 0, 0, null, null, null)
+  ('ban022', 'ban', 22, 6, 'secreta', 5, 0, 0, null, null, null)
 on conflict (id) do update set collection_id = excluded.collection_id, num = excluded.num, cat = excluded.cat, tipo = excluded.tipo, tiragem = excluded.tiragem, win_ms = excluded.win_ms,
   impact_ms = excluded.impact_ms, day_offset = excluded.day_offset, hours_live = excluded.hours_live, event_end = excluded.event_end;
 

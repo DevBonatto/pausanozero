@@ -108,7 +108,7 @@ async function openBinder(col, who){ const st = PAU_SETS[col]; if (!st){ go('#al
   $('#bTitle').innerHTML = (who ? '@' + esc(who) + ' · ' : '') + 'Coleção ' + st.num + ' · ' + esc(pauTitleCase(st.nome)) + '<small>' + own + ' de ' + (cards.length - 1) + ' cartas' + (cps[SEC.id] ? ' + a secreta' : '') + '</small>';
   const pocket = e => { const c = cps[e.id], r = released(e);
     if (c) return '<div class="pocket"><button class="cardbtn" data-id="' + e.id + '">' + tile(e, {holo: c.holo || e.tipo === 'secreta'}) + '</button><span class="tag">' + cpNo(c) + (c.holo ? ' · HOLO' : '') + '</span></div>';
-    if (e.tipo === 'secreta') return '<div class="pocket"><span class="slot0 sec"><b>Nº 000</b><small>secreta<br>complete a coleção</small></span></div>';
+    if (e.tipo === 'secreta') return '<div class="pocket"><span class="slot0 sec"><b>Nº ' + pauNum(e.num) + '</b><small>secreta<br>complete a coleção</small></span></div>';
     if (!r) return '<div class="pocket"><span class="slot0"><b>Nº ' + pauNum(e.num) + '</b><small>' + (relAt(e) ? 'sai ' + dm(relAt(e)) : 'em breve') + '</small></span></div>';
     if (expired(e)) return '<div class="pocket"><span class="slot0 gone"><b>Nº ' + pauNum(e.num) + '</b><small>' + (e.relampago ? 'relâmpago<br>' : 'evento<br>') + 'acabou</small></span></div>';
     if (!copiesLeft(e)) return '<div class="pocket"><span class="slot0 gone"><b>Nº ' + pauNum(e.num) + '</b><small>esgotada</small></span></div>';
@@ -248,7 +248,7 @@ function cardBack(e, c, owner){ const cv = document.createElement('canvas'); cv.
   g.save(); pRR(22, 22, W - 44, H - 44, 30); g.clip(); g.globalAlpha = 0.07; for (let y = 70, r = 0; y < H; y += 96, r++) for (let x = (r % 2)*48 + 50; x < W; x += 96) pLogoIcon(x, y, 20); g.restore();
   pLogoIcon(W/2, 230, 110, 30); pTxt('PAUSA NO ZERO', W/2, 410, 72, '#FFFFFF', {st: 12});
   const t = 'Nº ' + pauNum(e.num) + ' · ' + e.conq; pTxt(t, W/2, 488, pFit(t, 44, W - 120), PAU_Y, {st: 8});
-  const rows = [['CATEGORIA', PAU_CNM[e.cat - 1].toUpperCase()], ['TIRAGEM', e.tipo === 'secreta' ? 'SÓ QUEM COMPLETA' : tir(e) + ' CÓPIAS'], ['CÓPIA', c ? 'Nº ' + pauNum(c.copy_no) + (c.copy_no === 1 ? ' · DESCOBERTA' : c.copy_no === 0 ? ' · CRIADOR' : '') : '—'],
+  const rows = [['CATEGORIA', PAU_CNM[e.cat - 1].toUpperCase()], ['TIRAGEM', e.tipo === 'secreta' ? 'SÓ QUEM COMPLETA' : expired(e) ? issued(e) + ' CÓPIAS · FINAL' : tir(e) + ' CÓPIAS'], ['CÓPIA', c ? 'Nº ' + pauNum(c.copy_no) + (c.copy_no === 1 ? ' · DESCOBERTA' : c.copy_no === 0 ? ' · CRIADOR' : '') : '—'],
     ['DONO', owner ? '@' + owner.toUpperCase() : '—'], ['CONQUISTADA EM', c ? new Date(c.at).toLocaleDateString('pt-BR') : '—'], ['MELHOR TEMPO', c && e.tipo !== 'secreta' ? c.best_ms + ' ms' : '—'], ['HOLOGRÁFICA', c && (c.holo || e.tipo === 'secreta') ? 'SIM' : 'NÃO']];
   rows.forEach(([a, b], i) => { const y = 580 + i*66; g.fillStyle = 'rgba(255,255,255,0.06)'; if (i % 2 === 0) g.fillRect(60, y - 30, W - 120, 60); pTxt(a, 90, y, 28, PAU_LIL, {al: 'left', w: '700', ls: 2}); pTxt(b, W - 90, y, pFit(b, 34, 400), '#FFFFFF', {al: 'right'}); });
   pTxt('COLEÇÃO ' + st.num + ' · ' + st.nome, W/2, H - 70, 28, PAU_LIL, {w: '700', ls: 3});
@@ -259,8 +259,8 @@ function openViewer(e, c, owner){ if (!e || (!c && !released(e))) return; const 
   $('#vFront').src = pauCardImage(withOwner(e, c, owner), 0.8).toDataURL('image/png'); $('#vFront').alt = c ? 'Carta ' + e.conq : 'Carta ainda não conquistada';
   $('#vBack').src = c ? cardBack(e, c, owner).toDataURL('image/png') : ''; $('#card3d').classList.toggle('locked', !c); $('#card3d').classList.toggle('holo', !!(c && (c.holo || e.tipo === 'especial' || e.tipo === 'secreta')));
   $('#vTitle').textContent = c ? e.conq : 'Nº ' + pauNum(e.num) + ' · ???';
-  $('#vSub').textContent = c ? (owner && !mine ? '@' + owner + ' · ' : '') + (c.holo && e.tipo !== 'secreta' ? 'holográfica · ' : '') + (c.copy_no === 0 ? 'cópia do criador, fora da tiragem' : 'cópia nº ' + pauNum(c.copy_no) + ' de ' + tir(e)) + ' · toque pra virar'
-    : expired(e) ? 'O tempo dessa carta acabou.' : !copiesLeft(e) ? 'Todas as cópias já têm dono.' : 'Você ainda não tem essa carta. Restam ' + copiesLeft(e) + ' cópias.';
+  $('#vSub').textContent = c ? (owner && !mine ? '@' + owner + ' · ' : '') + (c.holo && e.tipo !== 'secreta' ? 'holográfica · ' : '') + (c.copy_no === 0 ? 'cópia do criador, fora da tiragem' : 'cópia nº ' + pauNum(c.copy_no) + ' de ' + (expired(e) ? issued(e) : tir(e))) + ' · toque pra virar'
+    : expired(e) ? 'O tempo dessa carta acabou: só ' + issued(e) + ' cópias existem.' : !copiesLeft(e) ? 'Todas as cópias já têm dono.' : 'Você ainda não tem essa carta. Restam ' + copiesLeft(e) + ' cópias.';
   const canPlay = playable(e) && (!c || (mine && c.copy_no !== 0)), b = $('#vPlay'); b.hidden = !canPlay; b.textContent = !ST.user ? 'CRIAR CONTA PRA JOGAR' : mine ? 'MELHORAR MEU TEMPO' : 'FAZER O DESAFIO';
   b.onclick = () => { closeViewer(); if (!ST.user) go('#criar'); else openGame(e); };
   $('#vShare').hidden = !mine; $('#vShare').onclick = () => shareCard(e, c, s => { $('#vSub').textContent = s; });
@@ -322,7 +322,7 @@ async function finish(r, none){ if (!run || run.state !== 'run') return; run.sta
   if (won){ const c = {copy_no: res.copy_no, holo: res.holo, best_ms: res.best_ms, at: new Date().toISOString()}; $('#rCard').innerHTML = '<button class="cardbtn" aria-label="Ver a carta"><img alt="Carta ' + esc(ep.conq) + '" src="' + pauCardImage(withOwner(ep, c, ST.user.username), 0.5).toDataURL('image/png') + '"></button>';
     $('#rCard').hidden = false; $('#rCard button').onclick = () => openViewer(ep, c, ST.user.username); }
   await Promise.all([loadMe(), loadCatalog().catch(() => {})]); const n = triesLeft();
-  $('#rText2').textContent = won ? (res.new ? 'A carta é sua! Cópia nº ' + pauNum(res.copy_no) + ' de ' + res.tiragem + ', guardada no seu álbum.' + (res.copy_no === 1 ? ' Você foi o primeiro: o seu nome fica como "descoberta por" nessa carta.' : '') : 'Você já tem essa carta. Seu melhor tempo: ' + res.best_ms + ' ms.') + (res.first_holo ? (res.new ? ' E saiu HOLOGRÁFICA!' : ' Ela virou HOLOGRÁFICA!') : '') + (res.secret ? ' E você completou a coleção: ganhou a carta secreta Nº 000!' : '')
+  $('#rText2').textContent = won ? (res.new ? 'A carta é sua! Cópia nº ' + pauNum(res.copy_no) + ' de ' + res.tiragem + ', guardada no seu álbum.' + (res.copy_no === 1 ? ' Você foi o primeiro: o seu nome fica como "descoberta por" nessa carta.' : '') : 'Você já tem essa carta. Seu melhor tempo: ' + res.best_ms + ' ms.') + (res.first_holo ? (res.new ? ' E saiu HOLOGRÁFICA!' : ' Ela virou HOLOGRÁFICA!') : '') + (res.secret ? ' E você completou a coleção: ganhou a carta secreta Nº ' + pauNum(SEC.num) + '!' : '')
     : (res.sold_out ? 'Você acertou, mas as cópias dessa carta acabaram agora. ' : none ? 'O item caiu e você não tocou. ' : 'Pra ganhar, o erro tem que ser de até ' + w + ' ms. ') + (n ? 'Restam ' + n + (n === 1 ? ' tentativa' : ' tentativas') + ' hoje.' : 'Suas tentativas de hoje acabaram.');
   $('#rXp').innerHTML = '<span class="chip ok">+' + res.xp_gain + ' XP</span>' + (res.level > lvl0 ? '<span class="chip hot">NÍVEL ' + res.level + '!</span>' : '');
   const R = 300, m = none ? R : Math.max(-R, Math.min(R, ms)); $('#rErr').hidden = !!none || res.sold_out;

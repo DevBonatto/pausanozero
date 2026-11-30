@@ -13,10 +13,10 @@ const PNZ_ERR = {login: 'Entre na sua conta pra jogar.', indisponivel: 'Essa car
 function pnzLiveAPI(){
   const sb = window.supabase.createClient(PNZ_CFG.supabaseUrl, PNZ_CFG.supabaseKey, {auth: {persistSession: true, autoRefreshToken: true}});
   let me = null;   // {id, username}
-  // compatibilidade: as cartas da Coleção 1 eram 'ep001' no banco e agora são 'ban001'. O site funciona com os dois enquanto o banco não for atualizado.
+  // compatibilidade: as cartas da Coleção 1 eram 'ep001' (e a secreta 'ban000') no banco; agora são 'ban001'... e a secreta 'ban022'. O site funciona com os dois enquanto o banco não for atualizado.
   let legacy = false;
-  const IN = v => typeof v === 'string' ? v.replace(/^ep(\d{3})$/, 'ban$1') : Array.isArray(v) ? v.map(IN) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, IN(x)])) : v;
-  const OUT = id => legacy && typeof id === 'string' && /^ban\d{3}$/.test(id) && id !== 'ban000' ? 'ep' + id.slice(3) : id;
+  const IN = v => typeof v === 'string' ? (v === 'ban000' ? 'ban022' : v.replace(/^ep(\d{3})$/, 'ban$1')) : Array.isArray(v) ? v.map(IN) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, IN(x)])) : v;
+  const OUT = id => !legacy || typeof id !== 'string' ? id : id === 'ban022' ? 'ban000' : /^ban\d{3}$/.test(id) ? 'ep' + id.slice(3) : id;
   const rpc = async (fn, args) => { const {data, error} = await sb.rpc(fn, args || {}); if (error) throw error; return IN(data); };
   const loadMe = async session => { if (!session){ me = null; return null; }
     const {data} = await sb.from('profiles').select('id, username').eq('id', session.user.id).maybeSingle(); me = data || null; return me; };
@@ -40,7 +40,7 @@ function pnzLiveAPI(){
     async resetPassword(email){ const {error} = await sb.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname}); return error ? {erro: authErr(error)} : {ok: true}; },
     async newPassword(password){ const {error} = await sb.auth.updateUser({password}); return error ? {erro: authErr(error)} : {ok: true}; },
     async catalog(){ const [{data: cards, error}, firsts] = await Promise.all([sb.from('cards').select('id, issued, tiragem, release_at, ends_at'), rpc('discoverers').catch(() => [])]);
-      if (error) throw error; legacy = (cards || []).some(c => /^ep\d{3}$/.test(c.id)); const f = {}; (firsts || []).forEach(r => f[r.card_id] = r.username); return {cards: IN(cards), firsts: f}; },
+      if (error) throw error; legacy = (cards || []).some(c => /^ep\d{3}$/.test(c.id) || c.id === 'ban000'); const f = {}; (firsts || []).forEach(r => f[r.card_id] = r.username); return {cards: IN(cards), firsts: f}; },
     async day(){ return me ? rpc('my_day') : null; },
     async player(name){ return rpc('player', {p_name: name}); },
     async start(card){ try { return await rpc('start_attempt', {p_card: OUT(card)}); } catch(e){ return {erro: 'rede'}; } },

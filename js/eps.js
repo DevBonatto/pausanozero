@@ -35,10 +35,12 @@ const PAU_EPS = [
 ];
 // o dia em que a Coleção 1 começa (uma carta nova por dia, às 12h, junto com o vídeo): mude aqui quando decidir o relançamento
 const PAU_INICIO = '2026-12-01T12:00:00-03:00';
-// código interno da carta = sigla da coleção + número (ban001, ban002... a secreta é ban000); cada coleção recomeça do 001
+// código interno da carta = sigla da coleção + número (ban001, ban002...); cada coleção recomeça do 001
 PAU_EPS.forEach(e => { e.set = e.set || 'ban'; e.id = PAU_SETS[e.set].sigla.toLowerCase() + String(e.num).padStart(3, '0'); e.tipo = e.tipo || 'normal'; e.lanc = new Date(Date.parse(PAU_INICIO) + (e.num - 1)*864e5).toISOString(); });
-// a carta secreta de cada coleção: nunca sai em vídeo; é de quem completar a coleção inteira (é a Nº 000)
-const PAU_SECRETAS = {ban: {id: 'ban000', num: 0, cat: 6, obj: 'cocoOuro', art: 'O', nome: 'TRONO DE OURO', hold: 1.0, conq: 'REI DO TRONO', tipo: 'secreta', set: 'ban', frase: 'Só quem completou a coleção tem essa.', lanc: PAU_INICIO}};
+// a carta secreta de cada coleção: nunca sai em vídeo; é de quem completar a coleção inteira.
+// Fica numerada depois da última (ex.: 022/021, como as secretas das coleções de verdade). O 000 é só da cópia do criador.
+const PAU_SECRETAS = {ban: {id: '', num: 0, cat: 6, obj: 'cocoOuro', art: 'O', nome: 'TRONO DE OURO', hold: 1.0, conq: 'REI DO TRONO', tipo: 'secreta', set: 'ban', frase: 'Só quem completou a coleção tem essa.', lanc: PAU_INICIO}};
+Object.values(PAU_SECRETAS).forEach(s => { s.num = PAU_EPS.filter(e => e.set === s.set).length + 1; s.id = PAU_SETS[s.set].sigla.toLowerCase() + String(s.num).padStart(3, '0'); });
 // carta relâmpago: fica só 24 h no site depois que o vídeo sai
 const PAU_RELAMPAGO_H = 24;
 const PAU_OBJ = {coco: {o: 'o cocô', e: '💩'}, cocoG: {o: 'o cocô gigante', e: '💩'}, cocoOuro: {o: 'o cocô de ouro', e: '💩'}, dentadura: {o: 'a dentadura', e: '🦷'}, celular: {o: 'o celular', e: '📱'},
