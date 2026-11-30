@@ -21,7 +21,7 @@ create table if not exists public.collections (
 );
 
 create table if not exists public.cards (
-  id text primary key,                 -- 'ep001'
+  id text primary key,                 -- sigla da coleção + número: 'ban001' (a secreta é 'ban000')
   collection_id text not null references public.collections(id),
   num int not null,
   cat int not null check (cat between 1 and 6),
@@ -53,7 +53,7 @@ create table if not exists public.profiles (
 
 create table if not exists public.copies (
   id bigint generated always as identity primary key,
-  card_id text not null references public.cards(id),
+  card_id text not null references public.cards(id) on update cascade,
   owner uuid not null references public.profiles(id) on delete cascade,
   copy_no int not null,
   holo boolean not null default false,
@@ -68,7 +68,7 @@ create index if not exists copies_recent on public.copies(created_at desc);
 create table if not exists public.attempts (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles(id) on delete cascade,
-  card_id text not null references public.cards(id),
+  card_id text not null references public.cards(id) on update cascade,
   day date not null,
   started_at timestamptz not null default now(),
   finished_at timestamptz,
@@ -321,27 +321,27 @@ insert into public.collections (id, num, nome, starts_at) values
 on conflict (id) do update set num = excluded.num, nome = excluded.nome;
 
 insert into public.cards (id, collection_id, num, cat, tipo, tiragem, win_ms, impact_ms, day_offset, hours_live, event_end) values
-  ('ep001', 'ban', 1, 1, 'normal', 250, 60, 1800, 0, null, null),
-  ('ep002', 'ban', 2, 1, 'normal', 250, 60, 1767, 1, null, null),
-  ('ep003', 'ban', 3, 1, 'normal', 250, 60, 1867, 2, null, null),
-  ('ep004', 'ban', 4, 1, 'normal', 250, 60, 1867, 3, null, null),
-  ('ep005', 'ban', 5, 2, 'normal', 150, 50, 1767, 4, null, null),
-  ('ep006', 'ban', 6, 2, 'normal', 150, 50, 1667, 5, null, null),
-  ('ep007', 'ban', 7, 2, 'normal', 150, 50, 1567, 6, null, null),
-  ('ep008', 'ban', 8, 2, 'normal', 150, 50, 1867, 7, null, null),
-  ('ep009', 'ban', 9, 3, 'normal', 75, 40, 1533, 8, null, null),
-  ('ep010', 'ban', 10, 3, 'normal', 75, 40, 1867, 9, null, null),
-  ('ep011', 'ban', 11, 3, 'normal', 75, 40, 1467, 10, null, null),
-  ('ep012', 'ban', 12, 3, 'normal', 75, 40, 1733, 11, 24, null),
-  ('ep013', 'ban', 13, 4, 'normal', 40, 30, 1467, 12, null, null),
-  ('ep014', 'ban', 14, 5, 'especial', 25, 22, 1600, 13, null, null),
-  ('ep015', 'ban', 15, 4, 'normal', 40, 30, 1833, 14, null, null),
-  ('ep016', 'ban', 16, 4, 'normal', 40, 30, 1433, 15, null, null),
-  ('ep017', 'ban', 17, 4, 'normal', 40, 30, 1867, 16, null, null),
-  ('ep018', 'ban', 18, 5, 'normal', 15, 22, 1567, 17, null, null),
-  ('ep019', 'ban', 19, 3, 'evento', 100, 40, 1633, 18, null, '2026-12-26 00:00:00-03'::timestamptz),
-  ('ep020', 'ban', 20, 5, 'normal', 15, 22, 1667, 19, null, null),
-  ('ep021', 'ban', 21, 6, 'normal', 5, 15, 1800, 20, null, null),
+  ('ban001', 'ban', 1, 1, 'normal', 250, 60, 1800, 0, null, null),
+  ('ban002', 'ban', 2, 1, 'normal', 250, 60, 1767, 1, null, null),
+  ('ban003', 'ban', 3, 1, 'normal', 250, 60, 1867, 2, null, null),
+  ('ban004', 'ban', 4, 1, 'normal', 250, 60, 1867, 3, null, null),
+  ('ban005', 'ban', 5, 2, 'normal', 150, 50, 1767, 4, null, null),
+  ('ban006', 'ban', 6, 2, 'normal', 150, 50, 1667, 5, null, null),
+  ('ban007', 'ban', 7, 2, 'normal', 150, 50, 1567, 6, null, null),
+  ('ban008', 'ban', 8, 2, 'normal', 150, 50, 1867, 7, null, null),
+  ('ban009', 'ban', 9, 3, 'normal', 75, 40, 1533, 8, null, null),
+  ('ban010', 'ban', 10, 3, 'normal', 75, 40, 1867, 9, null, null),
+  ('ban011', 'ban', 11, 3, 'normal', 75, 40, 1467, 10, null, null),
+  ('ban012', 'ban', 12, 3, 'normal', 75, 40, 1733, 11, 24, null),
+  ('ban013', 'ban', 13, 4, 'normal', 40, 30, 1467, 12, null, null),
+  ('ban014', 'ban', 14, 5, 'especial', 25, 22, 1600, 13, null, null),
+  ('ban015', 'ban', 15, 4, 'normal', 40, 30, 1833, 14, null, null),
+  ('ban016', 'ban', 16, 4, 'normal', 40, 30, 1433, 15, null, null),
+  ('ban017', 'ban', 17, 4, 'normal', 40, 30, 1867, 16, null, null),
+  ('ban018', 'ban', 18, 5, 'normal', 15, 22, 1567, 17, null, null),
+  ('ban019', 'ban', 19, 3, 'evento', 100, 40, 1633, 18, null, '2026-12-26 00:00:00-03'::timestamptz),
+  ('ban020', 'ban', 20, 5, 'normal', 15, 22, 1667, 19, null, null),
+  ('ban021', 'ban', 21, 6, 'normal', 5, 15, 1800, 20, null, null),
   ('ban000', 'ban', 0, 6, 'secreta', 5, 0, 0, null, null, null)
 on conflict (id) do update set collection_id = excluded.collection_id, num = excluded.num, cat = excluded.cat, tipo = excluded.tipo, tiragem = excluded.tiragem, win_ms = excluded.win_ms,
   impact_ms = excluded.impact_ms, day_offset = excluded.day_offset, hours_live = excluded.hours_live, event_end = excluded.event_end;

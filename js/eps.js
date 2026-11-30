@@ -35,7 +35,8 @@ const PAU_EPS = [
 ];
 // o dia em que a Coleção 1 começa (uma carta nova por dia, às 12h, junto com o vídeo): mude aqui quando decidir o relançamento
 const PAU_INICIO = '2026-12-01T12:00:00-03:00';
-PAU_EPS.forEach(e => { e.id = 'ep' + String(e.num).padStart(3, '0'); e.set = e.set || 'ban'; e.tipo = e.tipo || 'normal'; e.lanc = new Date(Date.parse(PAU_INICIO) + (e.num - 1)*864e5).toISOString(); });
+// código interno da carta = sigla da coleção + número (ban001, ban002... a secreta é ban000); cada coleção recomeça do 001
+PAU_EPS.forEach(e => { e.set = e.set || 'ban'; e.id = PAU_SETS[e.set].sigla.toLowerCase() + String(e.num).padStart(3, '0'); e.tipo = e.tipo || 'normal'; e.lanc = new Date(Date.parse(PAU_INICIO) + (e.num - 1)*864e5).toISOString(); });
 // a carta secreta de cada coleção: nunca sai em vídeo; é de quem completar a coleção inteira (é a Nº 000)
 const PAU_SECRETAS = {ban: {id: 'ban000', num: 0, cat: 6, obj: 'cocoOuro', art: 'O', nome: 'TRONO DE OURO', hold: 1.0, conq: 'REI DO TRONO', tipo: 'secreta', set: 'ban', frase: 'Só quem completou a coleção tem essa.', lanc: PAU_INICIO}};
 // carta relâmpago: fica só 24 h no site depois que o vídeo sai

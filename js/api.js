@@ -13,7 +13,11 @@ const PNZ_ERR = {login: 'Entre na sua conta pra jogar.', indisponivel: 'Essa car
 function pnzLiveAPI(){
   const sb = window.supabase.createClient(PNZ_CFG.supabaseUrl, PNZ_CFG.supabaseKey, {auth: {persistSession: true, autoRefreshToken: true}});
   let me = null;   // {id, username}
-  const rpc = async (fn, args) => { const {data, error} = await sb.rpc(fn, args || {}); if (error) throw error; return data; };
+  // compatibilidade: as cartas da Coleção 1 eram 'ep001' no banco e agora são 'ban001'. O site funciona com os dois enquanto o banco não for atualizado.
+  let legacy = false;
+  const IN = v => typeof v === 'string' ? v.replace(/^ep(\d{3})$/, 'ban$1') : Array.isArray(v) ? v.map(IN) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, IN(x)])) : v;
+  const OUT = id => legacy && typeof id === 'string' && /^ban\d{3}$/.test(id) && id !== 'ban000' ? 'ep' + id.slice(3) : id;
+  const rpc = async (fn, args) => { const {data, error} = await sb.rpc(fn, args || {}); if (error) throw error; return IN(data); };
   const loadMe = async session => { if (!session){ me = null; return null; }
     const {data} = await sb.from('profiles').select('id, username').eq('id', session.user.id).maybeSingle(); me = data || null; return me; };
   const authErr = e => { const m = (e && e.message || '').toLowerCase();
@@ -36,12 +40,12 @@ function pnzLiveAPI(){
     async resetPassword(email){ const {error} = await sb.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname}); return error ? {erro: authErr(error)} : {ok: true}; },
     async newPassword(password){ const {error} = await sb.auth.updateUser({password}); return error ? {erro: authErr(error)} : {ok: true}; },
     async catalog(){ const [{data: cards, error}, firsts] = await Promise.all([sb.from('cards').select('id, issued, tiragem, release_at, ends_at'), rpc('discoverers').catch(() => [])]);
-      if (error) throw error; const f = {}; (firsts || []).forEach(r => f[r.card_id] = r.username); return {cards, firsts: f}; },
+      if (error) throw error; legacy = (cards || []).some(c => /^ep\d{3}$/.test(c.id)); const f = {}; (firsts || []).forEach(r => f[r.card_id] = r.username); return {cards: IN(cards), firsts: f}; },
     async day(){ return me ? rpc('my_day') : null; },
     async player(name){ return rpc('player', {p_name: name}); },
-    async start(card){ try { return await rpc('start_attempt', {p_card: card}); } catch(e){ return {erro: 'rede'}; } },
+    async start(card){ try { return await rpc('start_attempt', {p_card: OUT(card)}); } catch(e){ return {erro: 'rede'}; } },
     async finish(id, ms){ for (let k = 0; k < 3; k++){ try { return await rpc('finish_attempt', {p_id: id, p_ms: ms}); } catch(e){ await new Promise(r => setTimeout(r, 700*(k + 1))); } } return {erro: 'rede'}; },
-    async saveProfile(bio, avatar, featured){ try { return await rpc('update_profile', {p_bio: bio, p_avatar: avatar, p_featured: featured}); } catch(e){ return {erro: 'rede'}; } },
+    async saveProfile(bio, avatar, featured){ try { return await rpc('update_profile', {p_bio: bio, p_avatar: avatar, p_featured: (featured || []).map(OUT)}); } catch(e){ return {erro: 'rede'}; } },
     async feed(){ return rpc('feed', {p_limit: 30}); },
     async ranking(){ return rpc('ranking', {p_limit: 50}); },
     async search(q){ return rpc('search_players', {p_q: q}); }
