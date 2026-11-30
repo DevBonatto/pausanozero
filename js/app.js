@@ -224,10 +224,10 @@ $('#aJoin').onsubmit = async ev => { ev.preventDefault(); const u = $('#jUser').
   $('#jGo').disabled = true; msg.textContent = ''; const r = await API.signUp(u, em, pw); $('#jGo').disabled = false;
   if (r.erro){ msg.textContent = r.erro; return; } if (r.confirm){ msg.classList.add('good'); msg.textContent = 'Conta criada! Abra o link que mandamos pro seu e-mail pra entrar.'; return; }
   await afterLogin(); toast('Bem-vindo, @' + u + '!'); closeAuth(); render(ST.view); };
-$('#aLogin').onsubmit = async ev => { ev.preventDefault(); const em = $('#lMail').value.trim(), pw = $('#lPass').value, msg = $('#lMsg'); if (!em || !pw){ msg.textContent = 'Preencha o e-mail e a senha.'; return; }
+$('#aLogin').onsubmit = async ev => { ev.preventDefault(); const em = $('#lMail').value.trim(), pw = $('#lPass').value, msg = $('#lMsg'); if (!em || !pw){ msg.textContent = 'Preencha o e-mail (ou nome de usuário) e a senha.'; return; }
   $('#lGo').disabled = true; msg.textContent = ''; const r = await API.signIn(em, pw); $('#lGo').disabled = false; if (r.erro){ msg.textContent = r.erro; return; }
   await afterLogin(); toast('Oi de novo, @' + (ST.user ? ST.user.username : '') + '!'); closeAuth(); render(ST.view); };
-$('#lForgot').onclick = async () => { const em = $('#lMail').value.trim(), msg = $('#lMsg'); if (!/^\S+@\S+\.\S+$/.test(em)){ msg.textContent = 'Escreva o seu e-mail acima e toque de novo.'; return; }
+$('#lForgot').onclick = async () => { const em = $('#lMail').value.trim(), msg = $('#lMsg'); if (!/^\S+@\S+\.\S+$/.test(em)){ msg.textContent = 'Pra trocar a senha, escreva o seu e-mail (não o nome de usuário) acima e toque de novo.'; return; }
   const r = await API.resetPassword(em); msg.classList.toggle('good', !!r.ok); msg.textContent = r.ok ? 'Se esse e-mail tiver conta, chega um link pra criar uma senha nova.' : r.erro; };
 $('#aNew').onsubmit = async ev => { ev.preventDefault(); const pw = $('#nPass').value, msg = $('#nMsg'); if (pw.length < 6){ msg.textContent = 'A senha precisa ter pelo menos 6 caracteres.'; return; }
   const r = await API.newPassword(pw); if (r.erro){ msg.textContent = r.erro; return; } toast('Senha nova salva.'); closeAuth(); };

@@ -270,11 +270,31 @@ language sql stable security definer set search_path = public as $$
   select c.card_id, p.username from public.copies c join public.profiles p on p.id = c.owner where c.copy_no = 1
 $$;
 
+-- ------------------------------------------------------------------ entrar com o nome de usuário (além do e-mail)
+-- devolve o e-mail da conta SÓ se a senha estiver certa (ninguém descobre o e-mail de outro jogador pelo nome).
+-- Depois de 8 senhas erradas no mesmo nome em 15 minutos, bloqueia por um tempo.
+create table if not exists public.login_fails (username text not null, at timestamptz not null default now());
+create index if not exists login_fails_user on public.login_fails(username, at);
+alter table public.login_fails enable row level security;
+revoke all on public.login_fails from anon, authenticated;
+create or replace function public.login_email(p_login text, p_password text) returns json
+language plpgsql security definer set search_path = public, extensions, auth as $$
+declare u text := lower(trim(coalesce(p_login, ''))); em text; pw text; n int;
+begin
+  delete from public.login_fails where at < now() - interval '1 day';
+  select count(*) into n from public.login_fails where username = u and at > now() - interval '15 minutes';
+  if n >= 8 then return json_build_object('erro', 'espera'); end if;
+  select a.email, a.encrypted_password into em, pw from public.profiles p join auth.users a on a.id = p.id where p.username = u;
+  if em is null or pw is null or pw = '' or crypt(coalesce(p_password, ''), pw) <> pw then
+    insert into public.login_fails (username) values (u); return json_build_object('erro', 'senha'); end if;
+  return json_build_object('email', em);
+end $$;
+
 -- ------------------------------------------------------------------ acesso pela API do site (explícito: funciona mesmo com "Grant API access to new tables" desmarcado)
 grant usage on schema public to anon, authenticated;
 grant select on public.collections, public.cards, public.profiles, public.copies to anon, authenticated;
 grant select on public.attempts to authenticated;
-grant execute on function public.username_free(text), public.player(text), public.feed(int), public.ranking(int), public.search_players(text), public.discoverers(), public.pnz_level(int), public.pnz_today() to anon, authenticated;
+grant execute on function public.login_email(text, text), public.username_free(text), public.player(text), public.feed(int), public.ranking(int), public.search_players(text), public.discoverers(), public.pnz_level(int), public.pnz_today() to anon, authenticated;
 grant execute on function public.my_day(), public.start_attempt(text), public.finish_attempt(uuid, int), public.update_profile(text, jsonb, text[]) to authenticated;
 revoke execute on function public.my_day(), public.start_attempt(text), public.finish_attempt(uuid, int), public.update_profile(text, jsonb, text[]) from anon;
 

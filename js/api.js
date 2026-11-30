@@ -28,7 +28,10 @@ function pnzLiveAPI(){
     async usernameFree(name){ try { return await rpc('username_free', {p_name: name}); } catch(e){ return null; } },
     async signUp(username, email, password){ const {data, error} = await sb.auth.signUp({email, password, options: {data: {username: username.toLowerCase()}, emailRedirectTo: location.origin + location.pathname}});
       if (error) return {erro: authErr(error)}; if (!data.session) return {ok: true, confirm: true}; await loadMe(data.session); return {ok: true}; },
-    async signIn(email, password){ const {data, error} = await sb.auth.signInWithPassword({email, password}); if (error) return {erro: authErr(error)}; await loadMe(data.session); return {ok: true}; },
+    async signIn(login, password){ let email = login.trim();
+      if (!email.includes('@')){ let r; try { r = await rpc('login_email', {p_login: email.replace(/^@+/, ''), p_password: password}); } catch(e){ return {erro: PNZ_ERR.rede}; }
+        if (!r || r.erro) return {erro: r && r.erro === 'espera' ? 'Muitas tentativas erradas. Espere 15 minutos.' : 'Nome de usuário ou senha errados.'}; email = r.email; }
+      const {data, error} = await sb.auth.signInWithPassword({email, password}); if (error) return {erro: authErr(error)}; await loadMe(data.session); return {ok: true}; },
     async signOut(){ await sb.auth.signOut(); me = null; },
     async resetPassword(email){ const {error} = await sb.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname}); return error ? {erro: authErr(error)} : {ok: true}; },
     async newPassword(password){ const {error} = await sb.auth.updateUser({password}); return error ? {erro: authErr(error)} : {ok: true}; },
@@ -80,7 +83,8 @@ function pnzDemoAPI(){
       if (!/^[a-z0-9_]{3,15}$/.test(u) || D.profiles[u]) return wait({erro: 'Esse nome de usuário não está disponível.'}); if (D.users[em]) return wait({erro: 'Esse e-mail já tem conta. Tente entrar.'});
       if ((password || '').length < 6) return wait({erro: 'A senha precisa ter pelo menos 6 caracteres.'});
       D.users[em] = {password, username: u}; D.profiles[u] = {username: u, bio: '', avatar: {}, featured: [], xp: 0, streak: 0, last_day: null, bonus_day: null, created_at: now()}; D.session = u; save(); cbs.forEach(f => f(me())); return wait({ok: true}); },
-    async signIn(email, password){ const x = D.users[email.trim().toLowerCase()]; if (!x || x.password !== password) return wait({erro: 'E-mail ou senha errados.'}); D.session = x.username; save(); cbs.forEach(f => f(me())); return wait({ok: true}); },
+    async signIn(login, password){ const l = login.trim().toLowerCase().replace(/^@+/, ''), x = l.includes('@') ? D.users[l] : Object.values(D.users).find(u => u.username === l);
+      if (!x || x.password !== password) return wait({erro: l.includes('@') ? 'E-mail ou senha errados.' : 'Nome de usuário ou senha errados.'}); D.session = x.username; save(); cbs.forEach(f => f(me())); return wait({ok: true}); },
     async signOut(){ D.session = null; save(); cbs.forEach(f => f(null)); },
     async resetPassword(){ return wait({erro: 'No modo demonstração não tem e-mail.'}); },
     async newPassword(){ return wait({erro: 'No modo demonstração não tem e-mail.'}); },
