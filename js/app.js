@@ -78,6 +78,7 @@ function renderHoje(){ const d = todayCard(), nx = nextCard(), hc = $('#hCard'),
   $('#hTitle').textContent = titleOf(d);
   $('#hChips').innerHTML = '<span class="chip">' + gem(d.cat) + PAU_CNM[d.cat - 1] + '</span><span class="chip hot">' + (lc ? 'restam ' + lc + ' de ' + tir(d) : 'esgotada') + '</span><span class="chip">Nº ' + pauNum(d.num) + (set.num === 1 ? ' · 1ª edição' : '') + '</span>' +
     (d.relampago && endAt(d) ? '<span class="chip zap">⚡ some em ' + left(endAt(d)) + '</span>' : d.tipo === 'evento' && endAt(d) ? '<span class="chip zap">🎄 até ' + dm(endAt(d) - 1) + '</span>' : d.tipo === 'especial' ? '<span class="chip zap">✨ especial</span>' : '');
+  const trq = pauTimes(d).D.tricks; if (trq.length) $('#hChips').innerHTML += '<span class="chip">⚠️ ' + trq.map(pauTitleCase).join(' + ') + '</span>';
   const n = triesLeft();
   if (!ST.user){ b.disabled = false; b.textContent = 'CRIAR CONTA PRA JOGAR'; b.onclick = () => go('#criar'); $('#hSub').textContent = 'É grátis. Você ganha 3 tentativas por dia, e o seu nome vai impresso na carta.'; }
   else if (!lc && !mine){ b.disabled = true; b.textContent = 'ESGOTADA'; $('#hSub').textContent = 'Todas as ' + tir(d) + ' cópias já têm dono. Fica de olho na próxima.'; }
@@ -291,7 +292,7 @@ function openGame(ep){ if (!ST.user){ go('#criar'); return; } closeViewer(); clo
   Object.values(VIEWS).forEach(id => $('#' + id).hidden = true); document.body.classList.add('playing'); $('#game').hidden = false; window.scrollTo(0, 0);
   $('#gWin').textContent = 'ERRO MÁXIMO ±' + winOf(ep) + ' ms'; $('#gTag').innerHTML = gem(ep.cat) + 'Nº ' + pauNum(ep.num) + ' · ' + PAU_CNM[ep.cat - 1]; frame(0); ready(); }
 function ready(){ const n = triesLeft(); $('#res').hidden = true; $('#count3').hidden = true; dotsGame(); $('#ghint').classList.remove('on'); $('#ready').hidden = false;
-  $('#rTitle').textContent = n ? 'PRONTO?' : 'SEM TENTATIVAS'; $('#rText').textContent = n ? 'Toque na tela no instante em que o item encostar na água.' : 'Suas tentativas de hoje acabaram. Amanhã tem mais 3.';
+  const trq = run.T.D.tricks; $('#rTitle').textContent = n ? 'PRONTO?' : 'SEM TENTATIVAS'; $('#rText').textContent = n ? 'Toque na tela no instante em que o item encostar na água.' + (trq.length ? ' Cuidado: ' + trq.map(pauTitleCase).join(' + ').toLowerCase() + '.' : '') : 'Suas tentativas de hoje acabaram. Amanhã tem mais 3.';
   $('#rGo').hidden = !n; $('#rGo').disabled = false; $('#rNote').textContent = n ? 'usa 1 das suas ' + n + (n === 1 ? ' tentativa' : ' tentativas') + ' de hoje' : ''; frame(0); }
 function dotsGame(){ const n = triesLeft(); $('#gTries').textContent = n + (n === 1 ? ' TENTATIVA' : ' TENTATIVAS'); }
 $('#rGo').onclick = async () => { const b = $('#rGo'); b.disabled = true; $('#rNote').innerHTML = '<span class="spin"></span>';

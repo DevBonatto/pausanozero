@@ -9,17 +9,30 @@ const PAU_SHD = 'rgba(14,8,32,0.55)';
 const PAU_CATS = [['COMUM', '#D4CEF0', '#7A71A3', true], ['INCOMUM', '#2EE86A', '#0E8A44', true], ['RARA', '#4F8CFF', '#1A3FA8', false],
   ['ÉPICA', '#C06BFF', '#6A1FB0', false], ['LENDÁRIA', '#FFB020', '#C25E00', true], ['MÍTICA', '#FF3D7F', '#A3123C', false]];
 const PAU_NCAT = PAU_CATS.length;
-// cada categoria acima da Comum traz um truque novo (e mantém os anteriores)
-const PAU_TRICKS = [[2, 'FINTA'], [3, 'TREMIDA'], [4, 'APAGÃO'], [5, 'FREIO'], [6, 'SUMIÇO']];
-// o ponteiro (soltou → zero) vai de 0,90 s na Comum a 0,30 s na Mítica (3x mais rápido)
-function pauDiff(C){ const tf = Math.round(90*Math.pow(1/3, (C - 1)/(PAU_NCAT - 1)))/100;
-  return {tf, vel: 0.9/tf, finta: C >= 2, treme: C >= 3, apagao: C >= 4, freia: C >= 5, some: C >= 6, tricks: PAU_TRICKS.filter(x => C >= x[0]).map(x => x[1])}; }
+// os truques: cada carta tem a SUA combinação (ep.trq), pra nunca ficar no mesmo padrão. Os de "rota" mudam o caminho da queda (no máximo um por carta)
+const PAU_TRQ = {finta: {nome: 'FINTA'}, treme: {nome: 'TREMIDA'}, apagao: {nome: 'APAGÃO'}, freio: {nome: 'FREIO', rota: 1}, sumico: {nome: 'SUMIÇO'},
+  volta: {nome: 'VAI E VOLTA', rota: 1}, glitch: {nome: 'GLITCH'}, quica: {nome: 'QUICA', rota: 1}, zigue: {nome: 'ZIGUE-ZAGUE'}, zoom: {nome: 'ZOOM'}, sosia: {nome: 'SÓSIA'}};
+// o caminho da queda: [tempo (em "ponteiros" da categoria), progresso 0..1]; progresso 1 = encostou na água. A última reta sempre anda na velocidade da categoria
+const PAU_PATH = {base: [[0, 0], [1, 1]], freio: [[0, 0], [0.45, 0.45], [0.8, 0.5], [1.25, 1]], volta: [[0, 0], [0.85, 0.85], [1.1, 0.12], [1.98, 1]], quica: [[0, 0], [0.55, 0.62], [0.95, 0.42], [1.35, 1]]};
+// a categoria define a velocidade: o "ponteiro" vai de 0,90 s na Comum a 0,30 s na Mítica (3x mais rápido)
+function pauDiff(C){ const tf = Math.round(90*Math.pow(1/3, (C - 1)/(PAU_NCAT - 1)))/100; return {tf, vel: 0.9/tf}; }
 // o ciclo: segura → solta (Tl) → impacto (Ti, num quadro) → descarga (Tf) → a luva volta com outro (Te) e o loop fecha sem emenda
-function pauTimes(ep){ const D = pauDiff(ep.cat), fi = Math.round((ep.hold + D.tf)*FPS), Ti = fi/FPS;
-  return {D, fi, Ti, Tl: Ti - D.tf, tf: D.tf, Tf: Ti + 0.95, Te: PAU_C - 0.62}; }
+function pauTimes(ep){ const B = pauDiff(ep.cat), trq = (ep.trq || []).filter(k => PAU_TRQ[k]), rota = trq.find(k => PAU_TRQ[k].rota) || 'base', P = PAU_PATH[rota], L = B.tf*P[P.length - 1][0];
+  const hold = Math.max(0.6, Math.min(ep.hold, 1.85 - L)), fi = Math.round((hold + L)*FPS), Ti = fi/FPS, Tl = Ti - L;
+  const D = Object.assign({}, B, {trq, rota, tricks: trq.map(k => PAU_TRQ[k].nome)}); trq.forEach(k => D[k] = true);
+  const T = {D, fi, Ti, Tl, tf: B.tf, L, K: P.map(([t, p]) => [Tl + t*B.tf, p]), Tf: Ti + 0.95, Te: PAU_C - 0.62};
+  // glitch: 3 falhas rápidas na queda (a última pertinho do zero), nenhuma no quadro do impacto
+  if (D.glitch) T.gw = [0.3, 0.6, 0.84].map((f, i) => { const c = Tl + f*L; return [c - 0.05, Math.min(c + 0.05, Ti - 1/FPS - 0.001), [0.16, -0.22, -0.12][i]*L]; }).filter(w => w[1] > w[0] + 0.01);
+  // sósia: o falso chega antes e se desfaz antes de tocar a água
+  if (D.sosia){ for (let u = Tl; u < Ti; u += 1/240) if (pauProg(u, T) >= 0.8){ T.ud = u; break; } if (T.ud) T.udur = Math.max(0.04, Math.min(0.14, Ti - T.ud - 1/FPS)); }
+  return T; }
+function pauProg(u, T){ const K = T.K; if (u <= K[0][0]) return 0; for (let i = 1; i < K.length; i++) if (u <= K[i][0]){ const [t0, p0] = K[i - 1], [t1, p1] = K[i]; return p0 + (p1 - p0)*(u - t0)/(t1 - t0); } return 1; }
+const pauGlitch = (u, T) => T.gw ? T.gw.find(w => u >= w[0] && u < w[1]) || null : null;
+const pauGU = (u, T) => { const w = pauGlitch(u, T); return w ? Math.min(T.Ti - 0.001, Math.max(T.Tl, u + w[2])) : u; };
 const pauU = t => { const u = t - Math.floor(t/PAU_C + 1e-9)*PAU_C; return u < 0 ? 0 : u; };
 function pauMs(u, T){ let o = u - T.Ti; if (o > PAU_C/2) o -= PAU_C; return Math.round(o*1000); }
-function pauPtr(u, T){ if (u >= T.Te) return 1 - pauSm((u - T.Te)/0.5); if (u < T.Tl) return 0; return Math.min(1, (u - T.Tl)/(2*T.tf)); }
+// o ponteiro acompanha a queda (no vai e volta ele volta junto; no glitch ele pula junto); depois do zero segue na velocidade da categoria
+function pauPtr(u, T){ if (u >= T.Te) return 1 - pauSm((u - T.Te)/0.5); if (u < T.Tl) return 0; if (u < T.Ti) return 0.5*pauProg(pauGU(u, T), T); return Math.min(1, 0.5 + (u - T.Ti)/(2*T.tf)); }
 const pauTitle = ep => ['PAUSE QUANDO ' + ep.art + ' ' + ep.nome, (ep.plural ? 'CAÍREM' : 'CAIR') + ' NA PRIVADA'];
 const pauNum = n => String(n).padStart(3, '0'), pauDec = (x, d=2) => x.toFixed(d).replace('.', ',');
 const pauCl = x => Math.max(0, Math.min(1, x)), pauSm = x => { x = pauCl(x); return x*x*(3 - 2*x); }, pauRr = (a, b) => { const s = Math.sin(a*127.1 + b*311.7)*43758.5453; return s - Math.floor(s); };
@@ -178,13 +191,46 @@ function pauDrawCycle(u, ep, T){ const g = PX(), D = T.D, k = ep.obj, yh = 560, 
   let gy; if (u >= T.Te) gy = yh - (1 - pauBack((u - T.Te)/0.5))*900; else if (u < T.Tl) gy = yh; else gy = yh - pauSm((u - T.Tl - 0.18)/0.45)*950;
   const open = !held ? pauSm((u - T.Tl)/0.08) : fakeOpen;
   if (held){ pauDrawObj(k, PAU_WX + wob, gy + 150 + fake, sz, wob*0.004, u); }
-  else if (u < T.Ti){ let p = (u - T.Tl)/T.tf; if (D.freia) p = p < 0.4 ? p : p < 0.55 ? 0.4 + (p - 0.4)*0.25 : 0.4375 + (p - 0.55)*1.25;
-    const shake = D.treme ? 10*Math.sin(u*70) : 0, yy = yh + 150 + (yw - yh - 150)*p*p, vis = !(D.some && T.Ti - u < 0.15);
-    if (vis){ g.save(); g.globalAlpha = 0.6; g.strokeStyle = '#FFFFFF'; g.lineWidth = 8; g.lineCap = 'round'; [-40, 0, 40].forEach(dx => { g.beginPath(); g.moveTo(PAU_WX + dx + shake, yy - 200*sz - 30 - 60*p); g.lineTo(PAU_WX + dx + shake, yy - 200*sz - 30 - 60*p - 90*p); g.stroke(); }); g.restore();
-      pauDrawObj(k, PAU_WX + shake, yy, sz, 0.15*p, u, {sy: 1 + 0.18*p, sx: 1 - 0.08*p}); } }
+  else if (u < T.Ti){ const F = pauFall(u, ep, T); if (F.dec) pauDrawFaller(k, F.dec, sz, u); if (F.vis) pauDrawFaller(k, F, sz, u); if (F.rim) pauDrawRimHit(F.rim); }
   else pauDrawInWater(u, ep, T, sz);
   g.save(); if (!(typeof PAU_NOCLIP !== 'undefined' && PAU_NOCLIP)){ g.beginPath(); g.rect(-200, 512, CW + 400, 2400); g.clip(); } pauDrawGlove(PAU_WX + wob*0.6, gy + 150 + fake - 190*sz - 8, open); g.restore();   // no vídeo, a luva sai de trás do quadro do título; no jogo (sem título), ela vem lá de cima
 }
+// onde o item está durante a queda (e o sósia, se tiver)
+function pauFall(u, ep, T){ const D = T.D, uu = pauGU(u, T), p = pauProg(uu, T), y0 = 710, yw = PAU_WY + 4, side = ep.num % 2 ? 1 : -1;
+  const o = {p, x: PAU_WX, y: y0 + (yw - y0)*p*p, rot: 0.15*p, s: p, vis: !(D.sumico && T.Ti - u < 0.15)};
+  if (D.quica){ const a = T.Tl + 0.55*T.tf, x1 = PAU_WX + side*196, yr = PAU_WY - 16;
+    if (uu < a){ const q = (uu - T.Tl)/(0.55*T.tf); o.x = x1; o.y = y0 + (yr - y0)*q*q; o.rot = side*0.35*q; o.s = q; }
+    else { const s = pauCl((uu - a)/(0.8*T.tf)), h = 210; o.x = x1 + (PAU_WX - x1)*s; o.y = yr + (yw - yr)*s - 4*h*s*(1 - s); o.rot = side*(0.35 + (Math.PI*2 - 0.35)*s); o.s = s > 0.5 ? (s - 0.5)*2 : 0; if (uu - a < 0.18) o.rim = {x: x1, y: yr, t: (uu - a)/0.18}; } }
+  if (D.zigue){ const a = 1 - p, ph = p*Math.PI*3.2 + ep.num; o.x += 170*a*Math.sin(ph); o.rot += 0.5*a*Math.cos(ph); }
+  if (D.treme) o.x += 12*Math.sin(u*70);
+  if (D.sosia && T.ud){ o.x -= side*90*(1 - p); const pd = Math.min(1, pauProg(uu, T)/0.8), dis = u >= T.ud ? (u - T.ud)/T.udur : 0;
+    if (dis < 1) o.dec = {x: PAU_WX + side*(90 + 60*pd), y: y0 + (yw - y0)*pd*pd, rot: -0.15*pd, s: pd, vis: true, dis}; }
+  return o; }
+function pauDrawFaller(k, o, sz, u){ const g = PX(), p = pauCl(o.s);
+  if (o.dis){ g.save(); g.globalAlpha = 1 - o.dis; pauDrawObj(k, o.x, o.y, sz*(1 - 0.3*o.dis), o.rot, u, {}); g.restore();
+    for (let q = 0; q < 16; q++){ const a = pauRr(q, 5)*Math.PI*2, r = 40 + 160*o.dis*pauRr(q, 6), s2 = 10 + 14*pauRr(q, 7); g.save(); g.globalAlpha = 1 - o.dis; g.fillStyle = q % 3 ? PAU_CY : PAU_PINK; g.fillRect(o.x + r*Math.cos(a) - s2/2, o.y - 90*sz + r*Math.sin(a) - s2/2, s2, s2); g.restore(); } return; }
+  g.save(); g.globalAlpha = 0.6; g.strokeStyle = '#FFFFFF'; g.lineWidth = 8; g.lineCap = 'round';
+  [-40, 0, 40].forEach(dx => { g.beginPath(); g.moveTo(o.x + dx, o.y - 200*sz - 30 - 60*p); g.lineTo(o.x + dx, o.y - 200*sz - 30 - 60*p - 90*p); g.stroke(); }); g.restore();
+  pauDrawObj(k, o.x, o.y, sz, o.rot, u, {sy: 1 + 0.18*p, sx: 1 - 0.08*p}); }
+// quica: o tranco na borda (sem respingo: não é a água!)
+function pauDrawRimHit(r){ const g = PX(); g.save(); g.globalAlpha = 1 - r.t; g.strokeStyle = '#FFFFFF'; g.lineWidth = 8; g.lineCap = 'round';
+  for (let q = 0; q < 6; q++){ const a = Math.PI*(1.05 + q*0.18), r0 = 40 + 50*r.t, r1 = r0 + 40; g.beginPath(); g.moveTo(r.x + r0*Math.cos(a), r.y + r0*Math.sin(a)*0.6); g.lineTo(r.x + r1*Math.cos(a), r.y + r1*Math.sin(a)*0.6); g.stroke(); } g.restore(); }
+// vai e volta: a fita rebobinando
+function pauRewindFx(u, T){ if (!T.D.volta) return; const a = T.K[1][0], b = T.K[2][0]; if (u < a || u >= b) return; const g = PX(), f = (u - a)/(b - a);
+  g.save(); g.globalAlpha = 0.16; g.fillStyle = PAU_CY; g.fillRect(-60, 520, CW + 120, 760); g.globalAlpha = 0.32; g.fillStyle = '#FFFFFF'; for (let q = 0; q < 7; q++){ const y = 540 + ((q*112 + f*900) % 740); g.fillRect(-60, y, CW + 120, 7); } g.restore();
+  g.save(); g.translate(230, 800); pStk(() => pRR(-96, -54, 192, 108, 26), PAU_INK, 6, 8); g.fillStyle = '#FFFFFF'; [-44, 8].forEach(dx => { g.beginPath(); g.moveTo(dx + 44, -30); g.lineTo(dx + 44, 30); g.lineTo(dx, 0); g.closePath(); g.fill(); }); g.restore(); }
+// zoom: a câmera fecha na privada até o zero e abre depois
+function pauZoom(u, T){ if (!T.D.zoom || u < T.Tl) return 1; if (u <= T.Ti) return 1 + 0.42*pauSm((u - T.Tl)/T.L); return 1 + 0.42*(1 - pauSm((u - T.Ti)/0.5)); }
+// glitch: a imagem rasga em faixas e duplica (pós-efeito na tela inteira da cena)
+let PAU_GTMP = null;
+function pauGlitchFx(u, T){ if (!pauGlitch(u, T) || typeof document === 'undefined') return; const g = PX(), cv = g.canvas, W = cv.width, H = cv.height;
+  if (!PAU_GTMP) PAU_GTMP = document.createElement('canvas'); if (PAU_GTMP.width !== W || PAU_GTMP.height !== H){ PAU_GTMP.width = W; PAU_GTMP.height = H; }
+  const t = PAU_GTMP.getContext('2d'); t.setTransform(1, 0, 0, 1, 0, 0); t.clearRect(0, 0, W, H); t.drawImage(cv, 0, 0);
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0); const sd = Math.floor(u*FPS);
+  for (let q = 0; q < 9; q++){ const y = H*(0.22 + 0.5*pauRr(sd, q)), h = H*(0.01 + 0.05*pauRr(q, sd + 3)), dx = W*0.09*(pauRr(sd + q, 7) - 0.5)*2; g.drawImage(PAU_GTMP, 0, y, W, h, dx, y, W, h); }
+  g.globalCompositeOperation = 'screen'; g.globalAlpha = 0.35; g.drawImage(PAU_GTMP, W*0.014, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 0.55;
+  for (let q = 0; q < 6; q++){ g.fillStyle = q % 2 ? PAU_CY : PAU_PINK; g.fillRect(W*pauRr(sd, q + 20), H*(0.25 + 0.45*pauRr(q + 40, sd)), W*0.06*(1 + pauRr(q, sd)), H*0.008); }
+  g.restore(); }
 function pauDrawInWater(u, ep, T, sz){ const g = PX(), k = ep.obj, v = u - T.Ti, yw = PAU_WY + 4, ease = 1 - Math.exp(-v*10);   // no quadro do impacto (v = 0) a base do item está exatamente na linha d'água
   const f = u >= T.Tf ? pauCl((u - T.Tf)/0.55) : 0; if (f >= 1) return;
   let x = PAU_WX, y = yw, rot = 0, st = {}, s2 = sz;
@@ -217,12 +263,13 @@ function pauDrawSplash(u, ep, T){ const g = PX(), v = u - T.Ti; if (v < 0 || v >
 }
 // a cena inteira (fundo, privada, o ciclo, o splash), com o tranco da tela no impacto
 function pauDrawScene(u, ep, T){ const g = PX(), ui = u - T.Ti, sh = ui >= 0 && ui < 0.4 ? 22*Math.exp(-ui*9) : 0;
-  g.save(); g.translate(sh*Math.sin(u*93), 90 + sh*Math.cos(u*71));
+  const z = pauZoom(u, T); g.save(); g.translate(sh*Math.sin(u*93), 90 + sh*Math.cos(u*71)); if (z !== 1){ g.translate(PAU_WX, PAU_WY); g.scale(z, z); g.translate(-PAU_WX, -PAU_WY); }
   pauDrawBathroom(); pauDrawDecor(ep); pauDrawToiletBack(); pauDrawHat(ep); pauDrawWaterShine(u);
-  pauDrawCycle(u, ep, T); pauDrawSwirl(u, T); pauDrawSplash(u, ep, T);
+  pauDrawCycle(u, ep, T); pauDrawSwirl(u, T); pauDrawSplash(u, ep, T); pauRewindFx(u, T);
   g.restore();
-  if (T.D.apagao && u < T.Ti && T.Ti - u < 0.3){ g.save(); g.globalAlpha = Math.sin(u*90) > 0 ? 0.92 : 0.6; g.fillStyle = '#05030C'; g.fillRect(0, 600, CW, 600); g.restore(); }
+  if (T.D.apagao && u < T.Ti && T.Ti - u < Math.min(0.3, 0.5*T.L)){ g.save(); g.globalAlpha = Math.sin(u*90) > 0 ? 0.92 : 0.6; g.fillStyle = '#05030C'; g.fillRect(0, 600, CW, 600); g.restore(); }
   if (ui > 0 && ui < 0.15){ g.save(); g.globalAlpha = 0.28*(1 - ui/0.15); g.fillStyle = '#FFFFFF'; g.fillRect(0, 0, CW, CH); g.restore(); }
+  pauGlitchFx(u, T);
 }
 
 // ---------------------------------------------------------------- a cara do perfil: topo (marca + categoria), o desafio, a régua do zero, o rodapé
@@ -251,8 +298,8 @@ function pauDrawTitle(ep){ const g = PX(), [l1, l2] = pauTitle(ep), hl = ep.nome
   line(l1, 408); line(l2, 494);
   const sub = 'DUVIDO VOCÊ CRAVAR 0 ms', w = pW(sub, 50) + 60;
   g.save(); g.translate(CW/2, 588); g.rotate(-0.02); pStk(() => pRR(-w/2, -38, w, 76, 22), PAU_PINK, 7, 7); pTxt(sub, 0, 2, 50, '#FFFFFF'); g.restore(); }
-// os truques da liga (só aparece quando a liga tem)
-function pauDrawTricks(ep, T, room=760){ const tr = T.D.tricks; if (!tr.length) return; const g = PX(), s = 'TRUQUE: ' + tr.join(' + '), size = pFit(s, 34, room, '700'), w = pW(s, size, '700') + 92;
+// os truques desta carta (só aparece quando ela tem)
+function pauDrawTricks(ep, T, room=760){ const tr = T.D.tricks; if (!tr.length) return; const g = PX(), s = (tr.length > 1 ? 'TRUQUES: ' : 'TRUQUE: ') + tr.join(' + '), size = pFit(s, 34, room, '700'), w = pW(s, size, '700') + 92;
   pStk(() => pRR(56, 650, w, 60, 30), PAU_INK, 5, 6); g.beginPath(); g.moveTo(92, 664); g.lineTo(110, 696); g.lineTo(74, 696); g.closePath(); pFill(PAU_Y, 4); pTxt('!', 92, 686, 22, PAU_INK);
   pTxt(s, 124, 681, size, PAU_Y, {al: 'left', w: '700'}); }
 function pauVerdict(ms){ const a = Math.abs(ms); if (a <= 34) return ['QUASE!', PAU_Y]; if (a <= 100) return ['PERTINHO', '#FFE680'];

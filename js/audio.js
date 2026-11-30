@@ -39,7 +39,17 @@ function pauSfx(R, ep, T0){ const T = pauTimes(ep), A = x => T0 + x, k = ep.obj;
   for (let w = 0.12, q = 0; w < T.Tl - 0.06; q++){ sTone(R, 660 + 60*q, A(w), 0.05, 0.05, 'square', 0.15); w += Math.max(0.1, 0.3 - q*0.035); }
   if (T.D.finta){ swoosh(T.Tl - 0.5, 0.12, 0.2); sTone(R, 300, A(T.Tl - 0.5), 0.12, 0.05, 'sawtooth', 0.2, 170); }
   // solta: estalo + borracha + o assobio da queda
-  sClick(R, A(T.Tl), 0.25, 2100, 0.1); squeak(T.Tl + 0.01, 0.035, 0.1); sOsc(R, A(T.Tl + 0.02), Math.max(0.08, T.tf - 0.02), 0.06, 'sine', 1900, 380, 0, 4000, 0.02);
+  const w0 = T.K[T.K.length - 2][0];   // o assobio acompanha a última reta da queda
+  sClick(R, A(T.Tl), 0.25, 2100, 0.1); squeak(T.Tl + 0.01, 0.035, 0.1); sOsc(R, A(w0 + 0.02), Math.max(0.08, T.Ti - w0 - 0.02), 0.06, 'sine', 1900, 380, 0, 4000, 0.02);
+  // os truques
+  if (T.D.volta){ const a = T.K[1][0], b = T.K[2][0]; sClick(R, A(a), 0.22, 1600); sOsc(R, A(a), b - a, 0.05, 'sawtooth', 300, 2400, 0, 3000, 0.01); sNoise(R, A(a), b - a, 0.06, 'highpass', 3000, 0.7); sClick(R, A(b), 0.22, 1600); }
+  if (T.gw) T.gw.forEach(([s0, e0]) => { for (let q = 0; q < 3; q++) sTone(R, 200 + 1800*prnd(), A(s0 + q*0.025), 0.03, 0.05, 'square'); sNoise(R, A(s0), e0 - s0, 0.08, 'bandpass', 2500, 2); });
+  if (T.D.quica){ const a = T.Tl + 0.55*T.tf; sTone(R, 720, A(a), 0.08, 0.12, 'triangle'); sClick(R, A(a), 0.35, 1200); sOsc(R, A(a + 0.02), 0.25, 0.05, 'sine', 300, 900, 0, 3000, 0.01); }
+  if (T.D.zigue) for (let q = 0; q < 3; q++) swoosh(T.Tl + (0.15 + q*0.28)*T.L, 0.08, q % 2 ? 0.4 : -0.4);
+  if (T.D.zoom) sOsc(R, A(T.Tl), T.L, 0.035, 'sine', 180, 720, 0, 2000, 0.05);
+  if (T.D.sosia && T.ud){ sOsc(R, A(T.ud), 0.12, 0.06, 'square', 140, 60, 0, 1500, 0.005); for (let q = 0; q < 4; q++) sTone(R, 900 + 900*prnd(), A(T.ud + q*0.02), 0.03, 0.03, 'square'); }
+  if (T.D.freio) sOsc(R, A(T.K[1][0]), 0.3, 0.05, 'sawtooth', 1400, 500, 0, 2600, 0.01);
+  if (T.D.apagao) sOsc(R, A(T.Ti - Math.min(0.3, 0.5*T.L)), Math.min(0.28, 0.5*T.L - 0.02), 0.035, 'square', 60, 60, 0, 600, 0.01);
   // o impacto
   ploft(T.Ti);
   if (k === 'patinho') [0.45, 0.7].forEach(d => sOsc(R, A(T.Ti + d), 0.14, 0.07, 'square', 950, 720, 0.1, 2400, 0.01));
