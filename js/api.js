@@ -4,11 +4,16 @@
 //   · "demo": tudo no navegador, com jogadores de exemplo, pra testar sem servidor
 // O app de celular, no futuro, usa o mesmo servidor e as mesmas funções (start_attempt, finish_attempt...).
 const PNZ_CFG = window.PNZ_CONFIG || {};
+// o link dos e-mails (confirmar conta, trocar e-mail, senha nova) volta pro site com #access_token=...: guarda antes do Supabase limpar, pra avisar a pessoa
+const PNZ_AUTH_HASH = location.hash;
 const pnzLevel = xp => Math.floor((1 + Math.sqrt(1 + 8*Math.max(0, xp)/100))/2);
 const pnzLevelXp = L => 100*L*(L - 1)/2;   // XP em que o nível L começa
+// nomes que viram caminhos do site (pausanozero.com.br/<nome>): ninguém pode usar (igual ao pnz_reserved do banco)
+const PNZ_RESERVADOS = ['cards', 'carrossel', 'fonts', 'supabase', 'midia', 'capas', 'index', 'admin', 'pausanozero', 'suporte', 'api', 'www', 'manifest', 'icon', 'perfil', 'album', 'albuns', 'hoje', 'comunidade', 'criar', 'entrar', 'login'];
 const PNZ_ERR = {login: 'Entre na sua conta pra jogar.', indisponivel: 'Essa carta ainda não saiu.', encerrada: 'O tempo dessa carta acabou.', esgotada: 'Todas as cópias dessa carta já foram pegas.',
   sem_tentativas: 'Suas tentativas de hoje acabaram. Amanhã tem mais 3.', tentativa: 'Essa tentativa não vale mais.', rede: 'Sem conexão com o servidor. Tente de novo.',
-  bio: 'A descrição pode ter até 160 letras.', destaques: 'Escolha até 3 cartas que você tem.', boneco: 'Não deu pra salvar o boneco.', perfil: 'Esse perfil não está disponível.', privacidade: 'Escolha uma opção.'};
+  bio: 'A descrição pode ter até 160 letras.', destaques: 'Escolha até 3 cartas que você tem.', boneco: 'Não deu pra salvar o boneco.', perfil: 'Esse perfil não está disponível.', privacidade: 'Escolha uma opção.',
+  usuario: 'Use de 3 a 15 letras minúsculas, números ou _.', usado: 'Esse nome não está disponível.', reservado: 'Esse nome não está disponível.'};
 
 function pnzLiveAPI(){
   const sb = window.supabase.createClient(PNZ_CFG.supabaseUrl, PNZ_CFG.supabaseKey, {auth: {persistSession: true, autoRefreshToken: true}});
@@ -21,6 +26,7 @@ function pnzLiveAPI(){
   const loadMe = async session => { if (!session){ me = null; return null; }
     const {data} = await sb.from('profiles').select('id, username').eq('id', session.user.id).maybeSingle(); me = data || null; return me; };
   const authErr = e => { const m = (e && e.message || '').toLowerCase();
+    if (m.includes('not confirmed')) return 'Confirme seu e-mail primeiro: abra o link que mandamos pra você.';
     if (m.includes('invalid login')) return 'E-mail ou senha errados.'; if (m.includes('already registered') || m.includes('already been registered')) return 'Esse e-mail já tem conta. Tente entrar.';
     if (m.includes('password')) return 'A senha precisa ter pelo menos 6 caracteres.'; if (m.includes('email') && m.includes('invalid')) return 'Esse e-mail não parece certo.';
     if (m.includes('database error')) return 'Esse nome de usuário não está disponível.'; if (m.includes('rate')) return 'Muitas tentativas. Espere um pouco.'; if (m.includes('fetch')) return PNZ_ERR.rede; return 'Não deu certo: ' + (e && e.message || 'erro'); };
@@ -39,6 +45,12 @@ function pnzLiveAPI(){
     async signOut(){ await sb.auth.signOut(); me = null; },
     async resetPassword(email){ const {error} = await sb.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname}); return error ? {erro: authErr(error)} : {ok: true}; },
     async newPassword(password){ const {error} = await sb.auth.updateUser({password}); return error ? {erro: authErr(error)} : {ok: true}; },
+    // a conta: e-mail (só o dono vê) e quando dá pra trocar o nome de novo
+    async account(){ let a = null; try { a = await rpc('my_account'); } catch(e){} const {data} = await sb.auth.getUser(); const u = data && data.user;
+      return u ? {email: u.email || '', newEmail: u.new_email || null, libera: a && a.libera || null} : null; },
+    async rename(name){ try { const r = await rpc('rename_username', {p_new: name}); if (r && r.ok && me) me.username = r.username; return r; } catch(e){ return {erro: 'rede'}; } },
+    async changeEmail(email){ const {data, error} = await sb.auth.updateUser({email}, {emailRedirectTo: location.origin + '/'}); if (error) return {erro: authErr(error)};
+      return {ok: true, done: !!(data && data.user && (data.user.email || '').toLowerCase() === email.toLowerCase())}; },
     async catalog(){ const [{data: cards, error}, firsts] = await Promise.all([sb.from('cards').select('id, issued, tiragem, release_at, ends_at'), rpc('discoverers').catch(() => [])]);
       if (error) throw error; legacy = (cards || []).some(c => /^ep\d{3}$/.test(c.id) || c.id === 'ban000'); const f = {}; (firsts || []).forEach(r => f[r.card_id] = r.username); return {cards: IN(cards), firsts: f}; },
     async day(){ return me ? rpc('my_day') : null; },
@@ -94,7 +106,7 @@ function pnzDemoAPI(){
     async init(){ return me(); },
     onAuth(cb){ cbs.push(cb); },
     user: () => me(),
-    async usernameFree(name){ const n = name.toLowerCase(); return /^[a-z0-9_]{3,15}$/.test(n) && !D.profiles[n]; },
+    async usernameFree(name){ const n = name.toLowerCase(); return /^[a-z0-9_]{3,15}$/.test(n) && !PNZ_RESERVADOS.includes(n) && !D.profiles[n]; },
     async signUp(username, email, password){ const u = username.toLowerCase(), em = email.trim().toLowerCase();
       if (!/^[a-z0-9_]{3,15}$/.test(u) || D.profiles[u]) return wait({erro: 'Esse nome de usuário não está disponível.'}); if (D.users[em]) return wait({erro: 'Esse e-mail já tem conta. Tente entrar.'});
       if ((password || '').length < 6) return wait({erro: 'A senha precisa ter pelo menos 6 caracteres.'});
@@ -104,6 +116,18 @@ function pnzDemoAPI(){
     async signOut(){ D.session = null; save(); cbs.forEach(f => f(null)); },
     async resetPassword(){ return wait({erro: 'No modo demonstração não tem e-mail.'}); },
     async newPassword(){ return wait({erro: 'No modo demonstração não tem e-mail.'}); },
+    async account(){ const p = me(); if (!p) return null; const em = Object.keys(D.users).find(k => D.users[k].username === p.username) || '';
+      return wait({email: em, newEmail: null, libera: p.username_changed_at && now() - p.username_changed_at < 30*864e5 ? new Date(p.username_changed_at + 30*864e5).toISOString() : null}, 40); },
+    async rename(name){ const p = me(); if (!p) return wait({erro: 'login'}); const n = (name || '').trim().toLowerCase().replace(/^@+/, ''), o = p.username;
+      if (!/^[a-z0-9_]{3,15}$/.test(n)) return wait({erro: 'usuario'}); if (n === o) return wait({ok: true, username: n});
+      if (PNZ_RESERVADOS.includes(n)) return wait({erro: 'reservado'});
+      if (p.username_changed_at && now() - p.username_changed_at < 30*864e5) return wait({erro: 'cedo', libera: new Date(p.username_changed_at + 30*864e5).toISOString()});
+      if (D.profiles[n]) return wait({erro: 'usado'});
+      delete D.profiles[o]; p.username = n; p.username_changed_at = now(); D.profiles[n] = p;
+      D.copies.forEach(c => { if (c.owner === o) c.owner = n; }); D.attempts.forEach(a => { if (a.user === o) a.user = n; });
+      (D.follows || []).forEach(f => { if (f[0] === o) f[0] = n; if (f[1] === o) f[1] = n; }); Object.values(D.likes || {}).forEach(L => { const k = L.indexOf(o); if (k >= 0) L[k] = n; });
+      Object.values(D.users).forEach(u => { if (u.username === o) u.username = n; }); D.session = n; save(); return wait({ok: true, username: n, antigo: o}); },
+    async changeEmail(){ return wait({erro: 'No modo demonstração não tem e-mail.'}); },
     async catalog(){ const f = {}; D.copies.filter(c => c.copy_no === 1).forEach(c => f[c.card_id] = c.owner);
       return wait({cards: ALL.map(e => ({id: e.id, issued: D.issued[e.id] || 0, tiragem: e.tipo === 'secreta' ? 5 : pauTiragem(e), release_at: e.tipo === 'secreta' ? null : e.lanc, ends_at: e.tipo === 'secreta' ? null : (fim(e) ? new Date(fim(e)).toISOString() : null)})), firsts: f}, 60); },
     async day(){ const p = me(); return p ? wait(dayInfo(p), 40) : null; },

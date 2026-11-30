@@ -154,11 +154,43 @@ end $$;
 drop trigger if exists pnz_on_signup on auth.users;
 create trigger pnz_on_signup after insert on auth.users for each row execute function public.pnz_new_user();
 
--- o nome está livre?
+-- ------------------------------------------------------------------ trocar o nome de usuário (1 vez a cada 30 dias)
+alter table public.profiles add column if not exists username_changed_at timestamptz;
+-- nomes que não podem ser usados (viram caminhos do site: pausanozero.com.br/<nome>)
+create or replace function public.pnz_reserved(p_name text) returns boolean
+language sql immutable as $$
+  select lower(p_name) = any (array['cards','carrossel','fonts','supabase','midia','capas','index','admin','pausanozero','suporte','api','www','manifest','icon','perfil','album','albuns','hoje','comunidade','criar','entrar','login'])
+$$;
 create or replace function public.username_free(p_name text) returns boolean
 language sql stable security definer set search_path = public as $$
-  select lower(p_name) ~ '^[a-z0-9_]{3,15}$' and not exists (select 1 from public.profiles where username = lower(p_name))
+  select lower(p_name) ~ '^[a-z0-9_]{3,15}$' and not public.pnz_reserved(p_name) and not exists (select 1 from public.profiles where username = lower(p_name))
 $$;
+create or replace function public.rename_username(p_new text) returns json
+language plpgsql security definer set search_path = public as $$
+declare me uuid := auth.uid(); n text := lower(trim(both from replace(coalesce(p_new, ''), '@', ''))); cur text; last timestamptz;
+begin
+  if me is null then return json_build_object('erro', 'login'); end if;
+  if n !~ '^[a-z0-9_]{3,15}$' then return json_build_object('erro', 'usuario'); end if;
+  select username, username_changed_at into cur, last from public.profiles where id = me for update;
+  if cur is null then return json_build_object('erro', 'login'); end if;
+  if cur = n then return json_build_object('ok', true, 'username', n); end if;
+  if public.pnz_reserved(n) then return json_build_object('erro', 'reservado'); end if;
+  if last is not null and last > now() - interval '30 days' then
+    return json_build_object('erro', 'cedo', 'libera', last + interval '30 days'); end if;
+  if exists (select 1 from public.profiles where username = n) then return json_build_object('erro', 'usado'); end if;
+  update public.profiles set username = n, username_changed_at = now() where id = me;
+  return json_build_object('ok', true, 'username', n, 'antigo', cur);
+end $$;
+-- quando dá pra trocar de novo (só o próprio jogador vê)
+create or replace function public.my_account() returns json
+language sql stable security definer set search_path = public as $$
+  select json_build_object('username', p.username, 'changed_at', p.username_changed_at,
+    'libera', case when p.username_changed_at is null or p.username_changed_at <= now() - interval '30 days' then null else p.username_changed_at + interval '30 days' end)
+  from public.profiles p where p.id = auth.uid()
+$$;
+grant execute on function public.username_free(text) to anon, authenticated;
+grant execute on function public.rename_username(text), public.my_account() to authenticated;
+revoke execute on function public.rename_username(text), public.my_account() from anon;
 
 -- datas da coleção: rode de novo pra mudar o lançamento, ex.: select set_collection_start('ban', '2026-12-05 12:00:00-03');
 create or replace function public.set_collection_start(p_col text, p_start timestamptz) returns void

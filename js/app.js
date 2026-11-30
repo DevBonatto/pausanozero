@@ -242,7 +242,7 @@ $('#snd').onclick = () => { try { localStorage.setItem('pnz-som', soundOn() ? '0
 // ---------------------------------------------------------------- editar o perfil: boneco (peças por nível), descrição, 3 destaques
 let ED = null;
 function openEdit(){ const p = ST.me; if (!p) return; ED = {cfg: pnzAvatarAllowed(pnzAvatarCfg(p.avatar, p.username), p.level), part: 'c', feat: (p.featured || []).filter(id => p.copies.some(c => c.card_id === id)).slice(0, 3)};
-  $('#eBio').value = p.bio || ''; $('#eMsg').textContent = ''; edRender(); $('#edit').hidden = false; }
+  $('#eBio').value = p.bio || ''; $('#eMsg').textContent = ''; edRender(); acctRender(); $('#edit').hidden = false; }
 function edRender(){ const p = ST.me, L = p.level, cri = isCri(p);
   $('#eParts').hidden = cri; $('#eOpts').hidden = cri;
   $('#eAva').src = cri ? avURL(p) : pnzAvatarURL(ED.cfg, p.username, 99);
@@ -261,6 +261,40 @@ function edRender(){ const p = ST.me, L = p.level, cri = isCri(p);
   $('#eFeatN').textContent = ED.feat.length + '/3';
   $('#ePick').querySelectorAll('button').forEach(b => b.onclick = () => { const id = b.dataset.id; if (ED.feat.includes(id)) ED.feat = ED.feat.filter(x => x !== id); else if (ED.feat.length < 3) ED.feat.push(id); else { toast('Máximo de 3 destaques.'); return; } edRender(); }); }
 $('#eBio').addEventListener('input', () => $('#eBioN').textContent = $('#eBio').value.length + '/160');
+// a conta: trocar o nome (1 vez a cada 30 dias, com confirmação) e o e-mail (vale depois de confirmar pelo link)
+let ACC = {confirm: null, a: null};
+const ddmm = iso => new Date(iso).toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit'});
+const accMsg = (id, txt, cls) => { const m = $(id); m.className = cls || ''; m.textContent = txt; };
+async function acctRender(){ const p = ST.me; if (!p) return; ACC = {confirm: null, a: null};
+  $('#cUser').value = p.username; $('#cUser').disabled = false; $('#cUserGo').disabled = false; $('#cUserGo').textContent = 'Trocar';
+  accMsg('#cUserMsg', 'Dá pra trocar 1 vez por mês. Seu link muda junto.'); $('#cMail').value = ''; $('#cMail').placeholder = 'carregando…'; accMsg('#cMailMsg', '');
+  const a = await API.account().catch(() => null); if ($('#edit').hidden) return; ACC.a = a;
+  if (!a){ $('#cMail').placeholder = 'seu@email.com'; return; }
+  $('#cMail').value = a.email || ''; $('#cMail').placeholder = 'seu@email.com';
+  accMsg('#cMailMsg', a.newEmail ? 'Falta confirmar o e-mail novo: abra o link que mandamos pra ' + a.newEmail + '.' : 'Só você vê seu e-mail.');
+  if (a.libera){ $('#cUser').disabled = true; $('#cUserGo').disabled = true; accMsg('#cUserMsg', 'Você trocou de nome há pouco. A próxima troca libera em ' + ddmm(a.libera) + '.'); } }
+$('#cUser').addEventListener('input', () => { ACC.confirm = null; $('#cUserGo').textContent = 'Trocar'; accMsg('#cUserMsg', 'Dá pra trocar 1 vez por mês. Seu link muda junto.'); });
+$('#cUserGo').onclick = async () => { const p = ST.me, b = $('#cUserGo'), n = $('#cUser').value.trim().toLowerCase().replace(/^@+/, ''); if (!p) return;
+  if (n === p.username){ accMsg('#cUserMsg', 'Esse já é o seu nome. Escreva o novo.', 'bad'); return; }
+  if (!/^[a-z0-9_]{3,15}$/.test(n)){ accMsg('#cUserMsg', PNZ_ERR.usuario, 'bad'); return; }
+  if (ACC.confirm !== n){ b.disabled = true; const free = await API.usernameFree(n); b.disabled = false;
+    if (free === false){ accMsg('#cUserMsg', PNZ_ERR.usado, 'bad'); return; }
+    ACC.confirm = n; b.textContent = 'Confirmar'; $('#cUserMsg').className = '';
+    $('#cUserMsg').innerHTML = 'Virar <b>@' + esc(n) + '</b>? Seu link passa a ser pausanozero.com.br/' + esc(n) + ' e a próxima troca só daqui a 30 dias. Toque em <b>Confirmar</b>.'; return; }
+  b.disabled = true; const old = p.username;
+  // o boneco padrão nasce do nome: antes de trocar, guarda o boneco de hoje pra ele não mudar
+  const av = p.avatar || {}; if (av.x !== 'criador' && ['c', 'o', 'b', 'h', 's', 'f'].some(k => !Number.isInteger(av[k]))) await API.saveProfile(p.bio || '', pnzAvatarAllowed(pnzAvatarCfg(av, old), p.level || 1), p.featured || []);
+  const r = await API.rename(n); b.disabled = false;
+  if (!r || r.erro){ ACC.confirm = null; b.textContent = 'Trocar'; accMsg('#cUserMsg', r && r.erro === 'cedo' ? 'Você já trocou este mês. A próxima troca libera em ' + ddmm(r.libera) + '.' : (PNZ_ERR[r && r.erro] || PNZ_ERR.rede), 'bad'); return; }
+  if (ST.user) ST.user.username = r.username; CACHE = {}; await loadMe(); acctRender(); renderWho(); toast('Pronto! Agora você é @' + r.username + '.');
+  if (location.hash === '#u/' + old) history.replaceState(null, '', '#u/' + r.username); render(ST.view); };
+$('#cMailGo').onclick = async () => { const b = $('#cMailGo'), em = $('#cMail').value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(em)){ accMsg('#cMailMsg', 'Esse e-mail não parece certo.', 'bad'); return; }
+  if (ACC.a && em === (ACC.a.email || '').toLowerCase()){ accMsg('#cMailMsg', 'Esse já é o seu e-mail. Escreva o novo.', 'bad'); return; }
+  b.disabled = true; const r = await API.changeEmail(em); b.disabled = false;
+  if (!r || r.erro){ accMsg('#cMailMsg', (r && r.erro) || PNZ_ERR.rede, 'bad'); return; }
+  if (r.done){ accMsg('#cMailMsg', 'E-mail trocado.', 'good'); if (ACC.a) ACC.a.email = em; return; }
+  accMsg('#cMailMsg', 'Quase lá: mandamos um link pro e-mail novo (e um aviso pro atual). A troca vale quando você abrir o link.', 'good'); };
 $('#eClose').onclick = () => $('#edit').hidden = true; $('#edit').addEventListener('click', ev => { if (ev.target.id === 'edit') $('#edit').hidden = true; });
 $('#eSave').onclick = async () => { const b = $('#eSave'); b.disabled = true; $('#eMsg').textContent = '';
   const r = await API.saveProfile($('#eBio').value.trim().slice(0, 160), ED.cfg, ED.feat); b.disabled = false;
@@ -414,7 +448,13 @@ function blip(won){ try { const R = rigNew(); if (!R) return; const t = R.ctx.cu
   if (window.PNZ_404){ const m = location.pathname.match(/^\/@?([a-z0-9_]{3,15})\/?$/i); history.replaceState(null, '', '/' + (m ? '#u/' + m[1].toLowerCase() : location.hash || '#hoje')); }
   await Promise.all([document.fonts.load('800 40px PNZ'), document.fonts.load('700 40px PNZ'),
     API.init().then(u => { ST.user = u; }, () => { ST.user = null; }), loadCatalog().catch(() => toast(PNZ_ERR.rede, 4000))]).catch(() => {});
+  if (/access_token=|error_description=|message=/.test(location.hash)) history.replaceState(null, '', '/#hoje');
   await loadMe(); ST.feedTab = ST.user ? 'seg' : 'feed'; route(); window.__pnzReady = true;
+  { const ah = PNZ_AUTH_HASH || '';   // voltou de um link de e-mail
+    if (/error_description=/.test(ah)) toast('Esse link não vale mais (expirou ou já foi usado). Peça outro.', 6000);
+    else if (/type=signup/.test(ah)) toast('E-mail confirmado! Sua conta está pronta.', 4500);
+    else if (/type=email_change/.test(ah)) toast('E-mail novo confirmado.', 4500);
+    else if (/message=/.test(ah)) toast('Falta só abrir o link que chegou no outro e-mail.', 6000); }
   const sp = $('#splash'); if (sp){ sp.classList.add('out'); setTimeout(() => sp.remove(), 450); }
   API.onAuth(async (u, ev) => { if (ev === 'PASSWORD_RECOVERY'){ openAuth('nova'); return; } const was = ST.user && ST.user.username; ST.user = u; if ((u && u.username) !== was){ CACHE = {}; await loadMe(); if ($('#game').hidden) render(ST.view); } });
   // quando chega a hora de uma carta nova (ou acaba uma relâmpago), a tela se atualiza sozinha

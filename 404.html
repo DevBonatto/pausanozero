@@ -173,6 +173,9 @@ h3.s{font-family:var(--display);font-weight:800;font-size:20px;letter-spacing:.6
 .stats small{color:var(--muted);font-size:11px}
 .feat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .feat .ph{aspect-ratio:864/1194;border:2px dashed var(--line);border-radius:10px;display:grid;place-items:center;color:var(--muted);font-size:12px;text-align:center;padding:6px}
+.acct{border-top:2px solid var(--line);margin-top:20px;padding-top:14px}.acct h3{font-family:var(--display);font-weight:800;font-size:20px;letter-spacing:.5px;margin:0 0 10px}
+.arow{display:flex;gap:8px;align-items:center}.arow input{flex:1;min-width:0}.arow .at{font-weight:800;color:var(--muted);font-size:18px}.arow .btn{flex:none;min-height:44px}
+.arow input:disabled{opacity:.55}
 .feat .phb{background:none;font:inherit;font-size:12px;cursor:pointer;align-content:center;gap:2px}.feat .phb b{display:block;font-size:26px;line-height:1;color:var(--yellow)}.feat .phb:active{transform:scale(.97)}
 .inv{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 8px}
 .inv .cap{display:block;font-size:11px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
@@ -477,6 +480,15 @@ div.item{cursor:default} .item .ilink{display:flex;align-items:center;gap:10px;f
     <div class="field"><span>Cartas em destaque <span class="count" id="eFeatN">0/3</span></span><div class="pick" id="ePick"></div><small id="ePickMsg"></small></div>
     <p class="msg" id="eMsg" role="alert"></p>
     <button class="btn go" id="eSave">SALVAR</button>
+    <div class="acct" id="eAcct">
+      <h3>Conta</h3>
+      <div class="field"><span>Nome de usuário</span>
+        <div class="arow"><span class="at" aria-hidden="true">@</span><input id="cUser" maxlength="16" autocapitalize="none" autocomplete="off" spellcheck="false" aria-label="Nome de usuário" aria-describedby="cUserMsg"><button class="btn sm" id="cUserGo" type="button">Trocar</button></div>
+        <small id="cUserMsg"></small></div>
+      <div class="field"><span>E-mail</span>
+        <div class="arow"><input id="cMail" type="email" inputmode="email" autocomplete="email" autocapitalize="none" spellcheck="false" aria-label="E-mail" aria-describedby="cMailMsg"><button class="btn sm" id="cMailGo" type="button">Trocar</button></div>
+        <small id="cMailMsg"></small></div>
+    </div>
   </div>
 </div>
 
@@ -497,13 +509,13 @@ div.item{cursor:default} .item .ilink{display:flex;align-items:center;gap:10px;f
   <a href="#perfil" data-v="perfil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Perfil</a>
 </nav>
 
-<script src="js/supabase.js?v=202611301833"></script>
-<script src="js/config.js?v=202611301833"></script>
-<script src="js/game.js?v=202611301833"></script>
-<script src="js/audio.js?v=202611301833"></script>
-<script src="js/eps.js?v=202611301833"></script>
-<script src="js/avatar.js?v=202611301833"></script>
-<script src="js/api.js?v=202611301833"></script>
-<script src="js/app.js?v=202611301833"></script>
+<script src="js/supabase.js?v=202611301908"></script>
+<script src="js/config.js?v=202611301908"></script>
+<script src="js/game.js?v=202611301908"></script>
+<script src="js/audio.js?v=202611301908"></script>
+<script src="js/eps.js?v=202611301908"></script>
+<script src="js/avatar.js?v=202611301908"></script>
+<script src="js/api.js?v=202611301908"></script>
+<script src="js/app.js?v=202611301908"></script>
 </body>
 </html>
