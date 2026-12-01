@@ -352,6 +352,7 @@ language sql stable security definer set search_path = public as $$
     'cards', (select count(*) from n), 'col1', (select count(*) from n where collection_id = 'ban'), 'secret', (select count(*) from c where tipo = 'secreta'),
     'holo', (select count(*) from n where holo), 'zero', (select count(*) from n where best_ms = 0), 'disc', (select count(*) from n where copy_no = 1),
     'maxcat', (select coalesce(max(cat), 0) from n), 'cats', (select count(distinct cat) from n), 'epic', (select count(*) from n where cat >= 4),
+    'myth', (select count(*) from n where cat >= 6), 'col1holo', (select count(*) from n where holo and collection_id = 'ban'),
     'zap', (select count(*) from n where hours_live is not null), 'xmas', (select count(*) from n where tipo = 'evento'),
     'last', (select count(*) from n where copy_no = tiragem), 'c007', (select count(*) from n where copy_no = 7),
     'hora', (select count(*) from n where release_at is not null and created_at < release_at + interval '5 minutes'),
@@ -364,7 +365,6 @@ language sql stable security definer set search_path = public as $$
     'following', (select count(*) from public.follows where follower = p_uid), 'followers', (select count(*) from public.follows where followee = p_uid),
     'friends', (select count(*) from public.follows f where f.follower = p_uid and exists (select 1 from public.follows g where g.follower = f.followee and g.followee = p_uid)),
     'likes_in', (select count(*) from public.likes l join public.copies x on x.id = l.copy_id where x.owner = p_uid), 'likes_out', (select count(*) from public.likes where user_id = p_uid),
-    'day0', (select case when p.created_at < (select min(starts_at) from public.collections) then 1 else 0 end from p),
     'pioneer', (select case when p.created_at < '2026-12-22 00:00:00-03'::timestamptz then 1 else 0 end from p),
     'cri', (select case when p.badge = 'criador' then 1 else 0 end from p))
 $$;
@@ -377,12 +377,14 @@ language sql immutable as $$ values
   ('primeira', 'cards', 1), ('colec5', 'cards', 5), ('colec10', 'cards', 10), ('colec15', 'cards', 15), ('banheiro', 'col1', 21), ('secreta', 'secret', 1), ('arcoiris', 'cats', 6),
   ('holo1', 'holo', 1), ('holo5', 'holo', 5), ('holo21', 'holo', 21), ('zero', 'zero', 1), ('zero3', 'zero', 3), ('deprimeira', 'firsttry', 5), ('perfeito', 'perfect', 1),
   ('raro', 'maxcat', 3), ('epico', 'maxcat', 4), ('lenda', 'maxcat', 5), ('mitico', 'maxcat', 6), ('trinca', 'epic', 3),
-  ('descobridor', 'disc', 1), ('desbravador', 'disc', 3), ('relampago', 'zap', 1), ('natal', 'xmas', 1), ('horah', 'hora', 1), ('pioneiro', 'pioneer', 1), ('dia0', 'day0', 1),
+  ('descobridor', 'disc', 1), ('desbravador', 'disc', 3), ('relampago', 'zap', 1), ('natal', 'xmas', 1), ('horah', 'hora', 1), ('pioneiro', 'pioneer', 1),
   ('agente007', 'c007', 1), ('ultima', 'last', 1), ('coruja', 'night', 5), ('cirurgiao', 'surg', 5),
   ('tent10', 'tries', 10), ('tent50', 'tries', 50), ('tent200', 'tries', 200), ('tent500', 'tries', 500), ('treino50', 'practices', 50),
   ('nivel5', 'level', 5), ('nivel10', 'level', 10), ('nivel20', 'level', 20),
   ('turma', 'following', 5), ('panelinha', 'friends', 3), ('curtido', 'likes_in', 10), ('coracao', 'likes_out', 50),
   ('popular', 'followers', 10), ('influente', 'followers', 50), ('famoso', 'followers', 100), ('celebridade', 'followers', 500),
+  ('supremo', 'cards', 50), ('semerrar', 'perfect', 7), ('reimitico', 'myth', 3), ('dourado', 'col1holo', 21), ('zeroabs', 'zero', 10), ('maodedeus', 'surg', 25),
+  ('desclenda', 'disc', 10), ('mil', 'tries', 1000), ('nivel50', 'level', 50), ('lendaviva', 'best', 365), ('icone', 'followers', 1000),
   ('founder', 'cri', 1)
 $$;
 
@@ -414,11 +416,12 @@ begin
   if av ? 'v' then
     if jsonb_typeof(av -> 'v') = 'array' then
       for e in select value from jsonb_array_elements(av -> 'v') loop
-        if jsonb_typeof(e) = 'string' and e #>> '{}' <> 'none' and jsonb_array_length(vv) < 3 and not vv @> jsonb_build_array(e) and coalesce(public.pnz_emblem_ok(uid, e #>> '{}'), false) then vv := vv || jsonb_build_array(e); end if;
+        if jsonb_typeof(e) = 'string' and e #>> '{}' not in ('none', 'founder') and jsonb_array_length(vv) < 3 and not vv @> jsonb_build_array(e) and coalesce(public.pnz_emblem_ok(uid, e #>> '{}'), false) then vv := vv || jsonb_build_array(e); end if;
       end loop;
     end if;
     av := jsonb_set(av, '{v}', vv);
   end if;
+  if av ? 'e' and not coalesce(av ->> 'e' in ('v', 'a', 'n') and jsonb_typeof(av -> 'e') = 'string', false) then av := av - 'e'; end if;
   update public.profiles set bio = coalesce(p_bio, ''), featured = coalesce(p_featured, '{}'),
     avatar = case when badge = 'criador' then av || '{"x": "criador"}'::jsonb else av end
   where id = uid;

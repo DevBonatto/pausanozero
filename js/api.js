@@ -111,7 +111,7 @@ function pnzDemoAPI(){
     const at = D.attempts.filter(a => a.user === u && a.done), byDay = {}; at.forEach(a => { (byDay[a.day] = byDay[a.day] || []).push(a); });
     const firsts = {}; at.slice().sort((a, b) => a.at - b.at).forEach(a => { if (!(a.card in firsts)) firsts[a.card] = !!a.won; }); const F = D.follows || [];
     return {cards: n.length, col1: n.filter(([, e]) => e.set === 'ban').length, secret: cs.filter(([, e]) => e.tipo === 'secreta').length, holo: n.filter(([c]) => c.holo).length, zero: n.filter(([c]) => c.best_ms === 0).length,
-      disc: n.filter(([c]) => c.copy_no === 1).length, maxcat: n.reduce((m, [, e]) => Math.max(m, e.cat), 0), cats: new Set(n.map(([, e]) => e.cat)).size, epic: n.filter(([, e]) => e.cat >= 4).length,
+      disc: n.filter(([c]) => c.copy_no === 1).length, maxcat: n.reduce((m, [, e]) => Math.max(m, e.cat), 0), cats: new Set(n.map(([, e]) => e.cat)).size, epic: n.filter(([, e]) => e.cat >= 4).length, myth: n.filter(([, e]) => e.cat >= 6).length, col1holo: n.filter(([c, e]) => c.holo && e.set === 'ban').length,
       zap: n.filter(([, e]) => e.relampago).length, xmas: n.filter(([, e]) => e.tipo === 'evento').length, last: n.filter(([c, e]) => c.copy_no === pauTiragem(e)).length, c007: n.filter(([c]) => c.copy_no === 7).length,
       hora: n.filter(([c, e]) => c.created_at < rel(e) + 5*60e3).length, tries: at.length + (p.tries0 || 0), surg: at.filter(a => a.ms != null && Math.abs(a.ms) <= 1).length,
       night: at.filter(a => new Date(a.at - 3*3600e3).getUTCHours() < 5).length, perfect: Object.values(byDay).filter(l => l.length >= 3 && l.every(a => a.won)).length, firsttry: Object.values(firsts).filter(Boolean).length,

@@ -551,6 +551,76 @@ h3.s .gc{font-family:var(--body);font-size:13px;color:var(--muted);letter-spacin
 .today #hCard{margin-top:34px;margin-bottom:16px}
 .cdown{top:-30px}
 .today .disc.ov{position:absolute;bottom:-12px;left:50%;transform:translateX(-50%);z-index:3;margin:0;white-space:nowrap;box-shadow:2px 3px 0 var(--shadow);border-color:var(--shadow)}
+
+/* ===== v3: Impossível, abas das Conquistas, vitrine, do lado do nome, boneco do criador animado ===== */
+.emb .cr2{transform-box:view-box;transform-origin:32px 32px;animation:embSpin 7s linear infinite reverse}
+.emb.t7 .orb{animation-duration:2.6s}
+.emb .lava{animation:gGlow 1.2s ease-in-out infinite}
+.emb.s-xs .cr2,.emb.s-li .cr2{display:none}
+.emb.s-li{width:32px;height:35px}.emb.s-xs{width:19px;height:21px}
+.tagp .emb.s-xs{width:19px;height:21px}
+.tagp.t7{--tg:linear-gradient(90deg,#1A0E12,#4A1408 50%,#1A0E12);background-size:200% 100%;animation:tagF 2.4s linear infinite;color:#FFB020;border-color:#FF6A1E;box-shadow:2px 3px 0 var(--shadow),0 0 14px rgba(255,90,30,.6);text-shadow:0 0 6px rgba(255,90,30,.9)}
+.tl.t7{color:#FF7A2E}
+.tlegend .tl.t7 i{background:linear-gradient(135deg,#FFB020,#FF3D2E)}
+.eitem.ok.t7,.pv.t7{border-color:#FF6A1E;box-shadow:0 0 0 1px rgba(255,106,30,.35),0 0 20px rgba(255,90,30,.35);background:linear-gradient(180deg,#2A1410,var(--surface))}
+/* lista: tudo na mesma linha, mais junto */
+.nmr{gap:5px}.nmr .flm{font-size:15px}.nmr .lvl{margin-left:1px}
+/* abas das Conquistas */
+.qtabs{margin:14px 0 4px}
+.qtabs button{flex:1 1 auto;font-size:13.5px;padding:9px 6px;white-space:nowrap}
+.vexp{color:var(--muted);font-size:14px;margin:12px 2px 12px;line-height:1.45}.vexp b{color:var(--text)}
+.vmode{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:12px}
+.vmode>b{display:block;font-size:14px;margin-bottom:8px}
+.vmode .priv{margin-top:0}
+.vslotb{appearance:none;font:inherit;color:var(--muted);background:var(--surface);border:2px dashed var(--line);border-radius:16px;min-height:132px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}
+.vslotb span{font-family:var(--display);font-size:30px;line-height:1;color:var(--yellow)}.vslotb small{font-size:12px;font-weight:700}
+.vgrid .eitem{min-height:132px;justify-content:center}
+.nmsw{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:12px}
+.nmsw b{font-size:14.5px}.nmsw small{display:block;color:var(--muted);font-size:12px;font-weight:500;margin-top:2px}
+.sw2{appearance:none;flex:none;width:54px;height:32px;border-radius:999px;border:2px solid var(--shadow);background:var(--surface2);position:relative;cursor:pointer;transition:background .2s}
+.sw2::after{content:'';position:absolute;top:2px;left:2px;width:24px;height:24px;border-radius:50%;background:var(--muted);transition:transform .2s,background .2s}
+.sw2[aria-checked="true"]{background:var(--mint)}.sw2[aria-checked="true"]::after{transform:translateX(22px);background:#fff}
+.nprev{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.npc{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:10px;min-width:0}
+.npc.on{border-color:var(--mint)}
+.npc>small{display:block;font-family:var(--display);font-weight:800;font-size:11px;letter-spacing:1.2px;color:var(--muted);margin-bottom:8px}
+.npc.on>small{color:var(--mint)}
+.npc .nh{display:flex;align-items:center;gap:8px;min-width:0}.npc .nh img{width:38px;height:38px;border-radius:50%;border:2px solid var(--shadow);flex:none}
+.npc .nh div{min-width:0}.npc .nh b{display:block;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.npc .tagp{font-size:10.5px;padding:1px 7px 1px 2px;margin-top:3px;max-width:100%}.npc .tagp .emb.s-xs{width:15px;height:17px}
+.npc .nf{margin-top:8px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:7px}
+.npc .nf .nmr b{font-size:12.5px}.npc .nf .emb.s-li{width:22px;height:24px}.npc .nf .flm{font-size:12px}
+h4.qh{font-family:var(--display);font-weight:800;font-size:16px;letter-spacing:.6px;text-transform:uppercase;margin:16px 0 8px}
+.egrid .eitem.sel{border-color:var(--yellow);box-shadow:0 0 0 2px var(--yellow)}
+.egrid.dim{opacity:.45}
+#epBody .egrid{margin-top:12px}
+.eitem .vk{position:absolute;top:-7px;left:50%;transform:translateX(-50%);font-style:normal;font-family:var(--display);font-weight:800;font-size:9.5px;letter-spacing:.8px;background:var(--surface2);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 6px;white-space:nowrap}
+#epBody .btn{width:100%;margin-bottom:12px}
+/* perfil: seção Emblemas */
+#pEmb{margin-top:0}
+.pall{margin-top:12px;padding:6px 0 0}
+.pallg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.pallg button{appearance:none;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px 2px;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;color:inherit;min-width:0}
+.pallg button b{font-size:10.5px;line-height:1.1;text-align:center;overflow-wrap:anywhere}
+.pallg .emb.s-md{width:52px;height:52px}
+.pembh{color:var(--muted);font-size:13.5px;background:var(--surface);border:1px dashed var(--line);border-radius:14px;padding:12px;text-align:center}
+/* o boneco do criador: borda girando vermelha e preta, brilho pulsando, olhos acesos, flutuando */
+.avw{position:relative;display:inline-block;flex:none;border-radius:50%;line-height:0}
+.avw .eye{display:none}
+.avw.cri{animation:avFloat 3.6s ease-in-out infinite}
+.avw.cri::before{content:'';position:absolute;inset:-7px;border-radius:50%;background:conic-gradient(#FF1E3C,#7A0018 18%,#07040F 30%,#FF1E3C 50%,#5A0016 68%,#07040F 80%,#FF1E3C);animation:embSpin 2.6s linear infinite}
+.avw.cri::after{content:'';position:absolute;inset:-18px;border-radius:50%;background:radial-gradient(circle,rgba(255,30,60,.5),rgba(255,30,60,0) 68%);animation:avGlow 1.8s ease-in-out infinite;z-index:-1}
+.avw.cri .pava{position:relative;z-index:1;box-shadow:0 0 0 2px #07040F}
+.avw.cri .eye{display:block;position:absolute;z-index:2;width:17%;height:17%;border-radius:50%;background:radial-gradient(circle,rgba(255,90,110,.95),rgba(255,30,60,.35) 45%,rgba(255,30,60,0) 72%);mix-blend-mode:screen;transform:translate(-50%,-50%);animation:avEye 1.7s ease-in-out infinite;pointer-events:none}
+.avw.cri .eye.l{left:40.5%;top:50.5%}.avw.cri .eye.r{left:59.5%;top:50%;animation-delay:.35s}
+@property --avang{syntax:'<angle>';inherits:false;initial-value:0deg}
+.mini.cri{border-color:transparent;background:conic-gradient(from var(--avang),#FF1E3C,#7A0018 18%,#07040F 30%,#FF1E3C 50%,#5A0016 68%,#07040F 80%,#FF1E3C) border-box;animation:avAng 2.6s linear infinite;box-shadow:2px 3px 0 var(--shadow),0 0 12px rgba(255,30,60,.55)}
+.mini.cri img{border-radius:50%}
+@keyframes avAng{to{--avang:360deg}}
+@keyframes avFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+@keyframes avGlow{0%,100%{opacity:.45;transform:scale(.94)}50%{opacity:1;transform:scale(1.04)}}
+@keyframes avEye{0%,100%{opacity:.55;transform:translate(-50%,-50%) scale(.85)}45%{opacity:1;transform:translate(-50%,-50%) scale(1.15)}52%{opacity:.35}58%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.avw.cri,.avw.cri::before,.avw.cri::after,.avw.cri .eye,.mini.cri{animation:none!important}}
 </style>
 </head>
 <body>
@@ -588,7 +658,7 @@ h3.s .gc{font-family:var(--body);font-size:13px;color:var(--muted);letter-spacin
   <!-- CONQUISTAS: a sequência e os emblemas -->
   <main id="vConq" data-view="conquistas" hidden>
     <h2 class="t">Conquistas</h2>
-    <p class="lead">Jogue, cumpra as missões e colecione emblemas. Escolha um pra aparecer do lado do seu nome.</p>
+    <p class="lead">Jogue todo dia e colecione emblemas. Monte sua vitrine e escolha um pra ficar do lado do seu nome.</p>
     <div id="qStreak"></div>
     <details class="how"><summary>Como funciona a sequência 🔥</summary><ul>
       <li>Ela sobe <b>1 por dia</b> em que você joga: uma tentativa valendo carta <b>ou um treino</b>.</li>
@@ -596,8 +666,7 @@ h3.s .gc{font-family:var(--body);font-size:13px;color:var(--muted);letter-spacin
       <li>A cada <b>7 dias seguidos</b> você ganha um <b>escudo 🧊</b> (guarda até 2). Faltou um dia? O escudo cobre sozinho e a sequência continua.</li>
       <li>A cada <b>5 dias seguidos</b>: <b>+1 tentativa</b> naquele dia.</li>
     </ul></details>
-    <div id="qVit"></div>
-    <div id="qMis"></div>
+    <div class="seg qtabs" id="qTabs" role="tablist"></div>
     <div id="qList"></div>
   </main>
 
@@ -618,14 +687,14 @@ h3.s .gc{font-family:var(--body);font-size:13px;color:var(--muted);letter-spacin
       <p style="text-align:center;margin-top:12px">Já tem conta? <button class="linkbtn" id="pLogin">Entrar</button></p>
     </div>
     <div id="pBox" hidden>
-      <div class="phead"><img class="pava" id="pAva" alt=""><div class="pname"><h2 id="pName"></h2><div class="ptag" id="pTag"></div><div class="xp"><div class="bar"><i id="pXpBar"></i></div><small><span id="pLvl"></span><span id="pXp"></span></small></div></div></div>
+      <div class="phead"><span class="avw" id="pAvw"><img class="pava" id="pAva" alt=""><i class="eye l"></i><i class="eye r"></i></span><div class="pname"><h2 id="pName"></h2><div class="ptag" id="pTag"></div><div class="xp"><div class="bar"><i id="pXpBar"></i></div><small><span id="pLvl"></span><span id="pXp"></span></small></div></div></div>
       <div class="soc" id="pSoc"></div>
-      <div class="erow" id="pEmb"></div>
       <p class="pbio" id="pBio"></p>
       <div class="prow" id="pActs"></div>
       <div class="panel lockp" id="pLock" hidden></div>
       <div id="pMain">
       <div class="stats"><div><b id="sCards">0</b><small>cartas</small></div><div><b id="sHolo">0</b><small>holo</small></div><div><b id="sBest">—</b><small>melhor ms</small></div><div><b id="sEmb">0</b><small>emblemas</small></div></div>
+      <div id="pEmbS"><h3 class="s">Emblemas</h3><div id="pEmb"></div></div>
       <h3 class="s">Destaques</h3>
       <div class="feat" id="pFeat"></div>
       <h3 class="s">Inventário</h3>
@@ -762,6 +831,13 @@ h3.s .gc{font-family:var(--body);font-size:13px;color:var(--muted);letter-spacin
   </div>
 </div>
 
+<div class="modal" id="embp" hidden role="dialog" aria-modal="true" aria-labelledby="epTitle">
+  <div class="msheet">
+    <div class="mhead"><h2 id="epTitle">Escolha um emblema</h2><button class="x" id="epClose" aria-label="Fechar">✕</button></div>
+    <div id="epBody"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast" hidden role="status"></div>
 
 <nav class="nav" id="nav" aria-label="Abas">
@@ -772,14 +848,14 @@ h3.s .gc{font-family:var(--body);font-size:13px;color:var(--muted);letter-spacin
   <a href="#perfil" data-v="perfil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Perfil</a>
 </nav>
 
-<script src="js/supabase.js?v=202612010023"></script>
-<script src="js/config.js?v=202612010023"></script>
-<script src="js/game.js?v=202612010023"></script>
-<script src="js/audio.js?v=202612010023"></script>
-<script src="js/eps.js?v=202612010023"></script>
-<script src="js/avatar.js?v=202612010023"></script>
-<script src="js/emblems.js?v=202612010023"></script>
-<script src="js/api.js?v=202612010023"></script>
-<script src="js/app.js?v=202612010023"></script>
+<script src="js/supabase.js?v=202612010359"></script>
+<script src="js/config.js?v=202612010359"></script>
+<script src="js/game.js?v=202612010359"></script>
+<script src="js/audio.js?v=202612010359"></script>
+<script src="js/eps.js?v=202612010359"></script>
+<script src="js/avatar.js?v=202612010359"></script>
+<script src="js/emblems.js?v=202612010359"></script>
+<script src="js/api.js?v=202612010359"></script>
+<script src="js/app.js?v=202612010359"></script>
 </body>
 </html>

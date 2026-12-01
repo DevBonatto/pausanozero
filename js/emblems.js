@@ -3,10 +3,10 @@
 // (pnz_emblem_ok / pnz_emb_def: a mesma tabela daqui). Raridade igual às cartas, com moldura e animação próprias:
 //   Comum/Incomum: hexágono · Raro/Épico: + anel e brilho · Lendário: + asas douradas · Mítico: + brasão holográfico girando e órbita
 // Secretos: o que pede fica escondido até a pessoa ganhar. O Founder é exclusivo do criador e não aparece nas Conquistas.
-const PNZ_TIERS = {1: 'Comum', 2: 'Incomum', 3: 'Raro', 4: 'Épico', 5: 'Lendário', 6: 'Mítico', F: 'Exclusivo'};   // (o emblema)
+const PNZ_TIERS = {1: 'Comum', 2: 'Incomum', 3: 'Raro', 4: 'Épico', 5: 'Lendário', 6: 'Mítico', 7: 'Impossível', F: 'Exclusivo'};   // (o emblema)
 const PNZ_PIONEIRO_ATE = Date.parse('2026-12-22T00:00:00-03:00');   // fim da Coleção 1
 const PNZ_DIA0_ATE = Date.parse('2026-12-01T12:00:00-03:00');       // a primeira carta
-const PNZ_GRUPOS = [['seq', 'Sequência', '🔥'], ['cartas', 'Coleção', '🃏'], ['mira', 'Precisão', '🎯'], ['raras', 'Raridade', '💎'], ['esp', 'Especiais', '⚡'], ['sec', 'Secretos', '🕵️'], ['dedic', 'Dedicação', '⏸️'], ['social', 'Comunidade', '👥']];
+const PNZ_GRUPOS = [['seq', 'Sequência', '🔥'], ['cartas', 'Coleção', '🃏'], ['mira', 'Precisão', '🎯'], ['raras', 'Raridade', '💎'], ['esp', 'Especiais', '⚡'], ['sec', 'Secretos', '🕵️'], ['dedic', 'Dedicação', '⏸️'], ['social', 'Comunidade', '👥'], ['hc', 'Hardcore', '💀']];
 
 // desenhos (24×24): estilo adesivo, branco com contorno preto. Classes g-*: partes animadas (só nos conquistados)
 const PNZ_GLY = (() => { const K = '#07040F', st = (w) => ' stroke="' + K + '" stroke-width="' + (w || 1.8) + '" stroke-linejoin="round"', F = 'font-family="PNZ,\'Arial Narrow\',Arial,sans-serif" font-weight="800"';
@@ -98,7 +98,6 @@ const PNZ_EMB = [
   {id: 'descobridor', nome: 'Descobridor', tier: 4, g: 'compass', n: '001', grp: 'esp', k: 'disc', max: 1, desc: 'Seja o primeiro a pegar uma carta: a cópia nº 001.'},
   {id: 'horah', nome: 'Na Hora H', tier: 4, g: 'clock', grp: 'esp', k: 'hora', max: 1, desc: 'Pegue uma carta nos 5 primeiros minutos depois que ela sai.'},
   {id: 'pioneiro', nome: 'Pioneiro', tier: 4, g: 'flag', grp: 'esp', k: 'pioneer', max: 1, desc: 'Crie sua conta durante a Coleção 1 (até 21/12/2026).', ate: PNZ_PIONEIRO_ATE},
-  {id: 'dia0', nome: 'Dia Zero', tier: 5, g: 'cal0', grp: 'esp', k: 'day0', max: 1, desc: 'Criou a conta antes da primeira carta sair. Nunca mais volta.', ate: PNZ_DIA0_ATE},
   {id: 'desbravador', nome: 'Desbravador', tier: 6, g: 'compass', n: '3×', grp: 'esp', k: 'disc', max: 3, desc: 'Seja o primeiro a pegar 3 cartas diferentes.'},
   // 🕵️ secretos (o que pede só aparece depois de ganhar)
   {id: 'coruja', nome: 'Coruja', tier: 3, g: 'owl', grp: 'sec', k: 'night', max: 5, secret: true, desc: 'Fez 5 tentativas de madrugada, entre 0h e 5h.'},
@@ -123,11 +122,23 @@ const PNZ_EMB = [
   {id: 'influente', nome: 'Influente', tier: 4, g: 'mega', n: '50', grp: 'social', k: 'followers', max: 50, desc: 'Tenha 50 seguidores.'},
   {id: 'famoso', nome: 'Famoso', tier: 5, g: 'mega', n: '100', grp: 'social', k: 'followers', max: 100, desc: 'Tenha 100 seguidores.'},
   {id: 'celebridade', nome: 'Celebridade', tier: 6, g: 'starmic', n: '500', grp: 'social', k: 'followers', max: 500, desc: 'Tenha 500 seguidores.'},
+  // 💀 hardcore: raridade Impossível. Pra pouquíssimos.
+  {id: 'supremo', nome: 'Colecionador Supremo', tier: 7, g: 'cards', n: '50', grp: 'hc', k: 'cards', max: 50, desc: 'Tenha 50 cartas.'},
+  {id: 'semerrar', nome: 'Sem Errar', tier: 7, g: 'checks', n: '7', grp: 'hc', k: 'perfect', max: 7, desc: 'Tenha 7 dias perfeitos: as 3 tentativas certas no mesmo dia.'},
+  {id: 'reimitico', nome: 'Rei das Míticas', tier: 7, g: 'gem', n: '3', grp: 'hc', k: 'myth', max: 3, desc: 'Tenha 3 cartas Míticas.'},
+  {id: 'dourado', nome: 'Banheiro Dourado', tier: 7, g: 'trophy', n: 'HOLO', grp: 'hc', k: 'col1holo', max: 21, desc: 'Tenha as 21 cartas da Coleção 1, todas holográficas.'},
+  {id: 'zeroabs', nome: 'Zero Absoluto', tier: 7, g: 'zero', n: '10×', grp: 'hc', k: 'zero', max: 10, desc: 'Crave 0 ms em 10 cartas diferentes.'},
+  {id: 'maodedeus', nome: 'Mão de Deus', tier: 7, g: 'scope', n: '25', grp: 'hc', k: 'surg', max: 25, desc: 'Faça 25 tentativas com erro de no máximo 1 ms.'},
+  {id: 'desclenda', nome: 'Lenda dos Descobridores', tier: 7, g: 'compass', n: '10', grp: 'hc', k: 'disc', max: 10, desc: 'Seja o primeiro a pegar 10 cartas diferentes.'},
+  {id: 'mil', nome: 'Mil Pausas', tier: 7, g: 'pause', n: '1000', grp: 'hc', k: 'tries', max: 1000, desc: 'Faça 1000 tentativas valendo carta.'},
+  {id: 'nivel50', nome: 'Nível 50', tier: 7, g: 'star', n: '50', grp: 'hc', k: 'level', max: 50, desc: 'Chegue ao nível 50.'},
+  {id: 'lendaviva', nome: 'Lenda Viva', tier: 7, g: 'phoenix', n: '365', grp: 'hc', k: 'best', max: 365, desc: 'Jogue 365 dias seguidos. Um ano inteiro sem falhar.'},
+  {id: 'icone', nome: 'Ícone', tier: 7, g: 'starmic', n: '1000', grp: 'hc', k: 'followers', max: 1000, desc: 'Tenha 1000 seguidores.'},
   // exclusivo (não aparece nas Conquistas)
   {id: 'founder', nome: 'Founder', tier: 'F', g: 'skull', grp: 'exc', k: 'cri', max: 1, only: true, desc: 'Exclusivo do criador do Pausa no Zero. Ninguém mais tem esse.'}
 ];
 const pnzEmbById = id => PNZ_EMB.find(b => b.id === id) || null;
-const PNZ_TORD = t => t === 'F' ? 9 : t;   // pra ordenar por raridade
+const PNZ_TORD = t => t === 'F' ? 9 : +t;   // pra ordenar por raridade
 
 // os números do jogador: o servidor manda prontos (est); se o banco ainda não tiver, calcula o que dá com as cartas
 function pnzEmbStats(p){ p = p || {}; const EP = id => PAU_EPS.find(e => e.id === id) || (PAU_SECRETAS.ban.id === id ? PAU_SECRETAS.ban : null);
@@ -136,6 +147,7 @@ function pnzEmbStats(p){ p = p || {}; const EP = id => PAU_EPS.find(e => e.id ==
   const s = {cards: nor.length, col1: nor.filter(([, e]) => e.set === 'ban').length, secret: cs.some(([, e]) => e.tipo === 'secreta') ? 1 : 0,
     holo: nor.filter(([c]) => c.holo).length, zero: nor.filter(([c]) => c.best_ms === 0).length, disc: nor.filter(([c]) => c.copy_no === 1).length,
     maxcat: nor.reduce((m, [, e]) => Math.max(m, e.cat), 0), cats: new Set(nor.map(([, e]) => e.cat)).size, epic: nor.filter(([, e]) => e.cat >= 4).length,
+    myth: nor.filter(([, e]) => e.cat >= 6).length, col1holo: nor.filter(([c, e]) => c.holo && e.set === 'ban').length,
     zap: nor.filter(([, e]) => e.relampago).length, xmas: nor.filter(([, e]) => e.tipo === 'evento').length, c007: nor.filter(([c]) => c.copy_no === 7).length,
     last: 0, hora: 0, surg: 0, night: 0, perfect: 0, firsttry: 0, practices: 0, shields_used: 0, friends: 0, likes_out: 0,
     best: Math.max(p.best_streak || 0, p.streak || 0), level: p.level || 1, tries: p.tries || 0, followers: p.followers || 0, following: p.following || 0, likes_in: p.likes_in || 0,
@@ -165,28 +177,32 @@ const PNZ_RAYS = Array.from({length: 12}, (_, i) => { const a = i*Math.PI/6, b =
 const PNZ_CREST = Array.from({length: 16}, (_, i) => { const a = -Math.PI/2 + i*Math.PI/8, r = i % 2 ? 22.5 : 31; return (32 + r*Math.cos(a)).toFixed(1) + ',' + (32 + r*Math.sin(a)).toFixed(1); }).join(' ');
 const PNZ_WING = 'M14 22.5 3.2 16.4l2.6 6.2L.6 23.6l5.6 4.8L1.8 31l6.4 2.4-3 3.4L14 37.5z';
 const PNZ_SPK = (x, y, r, d) => '<path class="spk" style="animation-delay:' + d + 's" d="M' + x + ' ' + (y - r) + 'Q' + x + ' ' + y + ' ' + (x + r) + ' ' + y + 'Q' + x + ' ' + y + ' ' + x + ' ' + (y + r) + 'Q' + x + ' ' + y + ' ' + (x - r) + ' ' + y + 'Q' + x + ' ' + y + ' ' + x + ' ' + (y - r) + 'Z" fill="#fff"/>';
-function pnzEmbSVG(b, off, hide){ const T = b.tier, F = T === 'F', fill = off ? 'url(#pe-off)' : 'url(#pe-t' + (F ? 'f' : T) + ')', on = !off;
-  let s = '<svg viewBox="0 0 64 64" aria-hidden="true">';
+const PNZ_FLAME3 = [0, 120, 240].map(a => '<path transform="rotate(' + a + ' 32 32)" d="M32 .6c.9 1.8 2.4 2.7 2.4 4.6a2.4 2.4 0 0 1-4.8 0c0-1 .5-1.6 1-2.2.1.6.4.9.8 1-.2-1.2.1-2.3.6-3.4z" fill="#FFB020" stroke="#07040F" stroke-width=".9"/>').join('');
+function pnzEmbSVG(b, off, hide, small){ const T = b.tier, F = T === 'F', fill = off ? 'url(#pe-off)' : 'url(#pe-t' + (F ? 'f' : T) + ')', on = !off && !small;
+  let s = '<svg viewBox="' + (small ? '10.6 8.4 44 49.2' : '0 0 64 64') + '" aria-hidden="true"><g transform="translate(-.9 -1.3)">';
   if (on && (F || T >= 3)) s += '<circle class="gl" cx="32" cy="32" r="31" fill="url(#pe-gw' + (F ? 'f' : T) + ')"/>';
+  if (on && T === 7) s += '<g class="cr"><polygon points="' + PNZ_CREST + '" fill="#1A0E12" stroke="#07040F" stroke-width="2.4" stroke-linejoin="round"/></g><g class="cr2"><polygon points="' + PNZ_CREST + '" transform="rotate(11.25 32 32) scale(.86) translate(5.2 5.2)" fill="url(#pe-lava)" stroke="#07040F" stroke-width="2" stroke-linejoin="round"/></g>';
   if (on && T === 6) s += '<g class="cr"><polygon points="' + PNZ_CREST + '" fill="url(#pe-t6)" stroke="#07040F" stroke-width="2.4" stroke-linejoin="round"/></g>';
   if (on && F) s += '<g class="ry"><path d="' + PNZ_RAYS + '" fill="#FF1E3C" opacity=".55"/></g>';
   if (on && T === 5) s += '<g class="wg"><path d="' + PNZ_WING + '" fill="url(#pe-t5)" stroke="#07040F" stroke-width="2" stroke-linejoin="round"/><path d="' + PNZ_WING + '" transform="translate(64 0) scale(-1 1)" fill="url(#pe-t5)" stroke="#07040F" stroke-width="2" stroke-linejoin="round"/></g>';
   s += '<polygon points="' + PNZ_HEX + '" transform="translate(1.8 2.6)" fill="#07040F" stroke="#07040F" stroke-width="4" stroke-linejoin="round"/>' +
     '<polygon class="hx" points="' + PNZ_HEX + '" fill="' + fill + '" stroke="#07040F" stroke-width="3.6" stroke-linejoin="round"/>';
+  if (T === 7 && !off) s += '<g clip-path="url(#pe-clip)" class="lava"><path d="M14 30l8 3 4-6 7 4 6-7 5 5 7-2M18 44l6-5 5 3 6-6 5 4 6-3" fill="none" stroke="#FF6A1E" stroke-width="1.6" stroke-linejoin="round"/></g>';
   if (F) s += '<g clip-path="url(#pe-clip)" fill="#7A0018"><rect x="0" y="0" width="64" height="17"/><rect x="17" y="12" width="4.2" height="12" rx="2.1"/><rect x="25.5" y="12" width="4.2" height="8" rx="2.1"/><rect x="34" y="12" width="4.2" height="15" rx="2.1"/><rect x="42.5" y="12" width="4.2" height="9" rx="2.1"/></g>';
   s += '<polygon points="32,12 49.3,22 32,32 14.7,22" fill="#fff" opacity="' + (off ? '.05' : '.16') + '"/>';
-  if (on && T >= 3) s += '<polygon points="' + PNZ_HEX_IN + '" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.3" stroke-linejoin="round"/>';
+  if (!off && T >= 3 && T !== 'F') s += '<polygon points="' + PNZ_HEX_IN + '" fill="none" stroke="' + (T === 7 ? '#FF8A1E' : '#fff') + '" stroke-opacity="' + (T === 7 ? '.8' : '.45') + '" stroke-width="1.3" stroke-linejoin="round"/>';
   if (on && (F || T >= 2)) s += '<g clip-path="url(#pe-clip)"><g transform="skewX(-20)"><rect class="sw" x="-6" y="0" width="12" height="64" fill="url(#pe-sweep)"/></g></g>';
   s += '<g transform="translate(18.2 16.6) scale(1.15)"' + (off ? ' opacity=".5"' : '') + '>' + PNZ_GLY[hide ? 'secret' : b.g] + '</g>';
   if (b.n && !hide){ const w = 8 + 5.6*b.n.length; s += '<rect x="' + (32 - w/2).toFixed(1) + '" y="45" width="' + w.toFixed(1) + '" height="11.5" rx="4" fill="' + (off ? '#3A2E63' : '#07040F') + '"/><text x="32" y="53.6" text-anchor="middle" font-family="PNZ,\'Arial Narrow\',Arial,sans-serif" font-weight="800" font-size="9.2" fill="' + (off ? '#8C82B8' : '#fff') + '">' + b.n + '</text>'; }
   if (off) s += '<g transform="translate(43 40)"><circle r="7.5" fill="#140E26" stroke="#3A2E63" stroke-width="2"/><rect x="-3.4" y="-1.3" width="6.8" height="5.4" rx="1.2" fill="#B3A8DC"/><path d="M-2.1-1.3v-1.6a2.1 2.1 0 0 1 4.2 0v1.6" fill="none" stroke="#B3A8DC" stroke-width="1.5"/></g>';
+  if (on && T === 7) s += '<g class="orb">' + PNZ_FLAME3 + '</g>';
   if (on && T === 6) s += '<g class="orb"><circle cx="32" cy="1.6" r="2.4" fill="#fff" stroke="#07040F" stroke-width="1"/><circle cx="32" cy="62.4" r="1.8" fill="#FFD21E" stroke="#07040F" stroke-width="1"/></g>';
   if (on && F) s += '<g class="orb"><circle cx="32" cy="2" r="1.8" fill="#FF1E3C"/><circle cx="4" cy="40" r="1.3" fill="#FF5468"/><circle cx="58" cy="44" r="1.5" fill="#FF1E3C"/></g>';
   if (on && (F || T >= 4)) s += PNZ_SPK(9, 14, 4, 0) + PNZ_SPK(55, 18, 3.2, 0.7) + PNZ_SPK(53, 50, 3.6, 1.3) + (T >= 5 || F ? PNZ_SPK(11, 49, 3, 1.9) : '');
-  return s + '</svg>'; }
+  return s + '</g></svg>'; }
 // o emblema (tamanhos: xs no feed, sm, md na lista, lg no detalhe). Secreto que a pessoa não tem: aparece como "?"
-function pnzEmbHTML(b, size, off){ if (!b) return ''; const hide = !!(off && b.secret);
-  return '<span class="emb s-' + (size || 'md') + ' t' + b.tier + (off ? ' off' : '') + '" role="img" aria-label="' + (hide ? 'Emblema secreto' : 'Emblema ' + b.nome) + (off ? ' (ainda não conquistado)' : '') + '">' + pnzEmbSVG(b, off, hide) + '</span>'; }
+function pnzEmbHTML(b, size, off){ if (!b) return ''; const hide = !!(off && b.secret), small = size === 'xs' || size === 'li';
+  return '<span class="emb s-' + (size || 'md') + ' t' + b.tier + (off ? ' off' : '') + '" role="img" aria-label="' + (hide ? 'Emblema secreto' : 'Emblema ' + b.nome) + (off ? ' (ainda não conquistado)' : '') + '">' + pnzEmbSVG(b, off, hide, small) + '</span>'; }
 // a etiqueta (como a tag do Discord): emblema + nome, na cor da raridade
 function pnzTagHTML(b){ if (!b) return ''; return '<span class="tagp t' + b.tier + '">' + pnzEmbHTML(b, 'xs') + '<b>' + (b.tier === 'F' ? 'FOUNDER' : b.nome) + '</b></span>'; }
 
@@ -202,10 +218,12 @@ function pnzFlameHTML(n, on, cls){ n = n || 0; return '<span class="flm ' + (cls
     lin('pe-t1', [[0, '#FFFFFF'], [0.45, '#D4CEF0'], [1, '#7A71A3']]) + lin('pe-t2', [[0, '#C8FFD9'], [0.45, '#2EE86A'], [1, '#0E8A44']]) +
     lin('pe-t3', [[0, '#C9DBFF'], [0.45, '#4F8CFF'], [1, '#1A3FA8']]) + lin('pe-t4', [[0, '#F0D9FF'], [0.45, '#C06BFF'], [1, '#6A1FB0']]) +
     lin('pe-t5', [[0, '#FFF3B0'], [0.45, '#FFB020'], [1, '#C25E00']]) +
+    '<radialGradient id="pe-t7" cx=".5" cy=".45" r=".7"><stop offset="0" stop-color="#4A2A22"/><stop offset=".6" stop-color="#1C1012"/><stop offset="1" stop-color="#07040F"/></radialGradient>' +
+    '<linearGradient id="pe-lava" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFE680"/><stop offset=".4" stop-color="#FF8A1E"/><stop offset=".75" stop-color="#FF3D2E"/><stop offset="1" stop-color="#7A0018"/><animateTransform class="pe-anim" attributeName="gradientTransform" type="rotate" values="0 .5 .5;360 .5 .5" dur="4s" repeatCount="indefinite"/></linearGradient>' +
     '<linearGradient id="pe-t6" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF3D7F"/><stop offset=".25" stop-color="#FFD21E"/><stop offset=".5" stop-color="#2EE86A"/><stop offset=".75" stop-color="#2EE8F0"/><stop offset="1" stop-color="#7B3DFF"/><animateTransform class="pe-anim" attributeName="gradientTransform" type="rotate" values="0 .5 .5;360 .5 .5" dur="6s" repeatCount="indefinite"/></linearGradient>' +
     '<radialGradient id="pe-tf" cx=".5" cy=".55" r=".65"><stop offset="0" stop-color="#8A0022"/><stop offset=".55" stop-color="#3A000F"/><stop offset="1" stop-color="#07040F"/></radialGradient>' +
     lin('pe-off', [[0, '#2E2456'], [1, '#1D1536']]) + lin('pe-sweep', [[0, '#FFFFFF', 0], [0.5, '#FFFFFF', 0.75], [1, '#FFFFFF', 0]], 1, 0) +
-    rad('pe-gw3', '#4F8CFF') + rad('pe-gw4', '#C06BFF') + rad('pe-gw5', '#FFB020') + rad('pe-gw6', '#FF3D7F') + rad('pe-gwf', '#FF1E3C') +
+    rad('pe-gw3', '#4F8CFF') + rad('pe-gw4', '#C06BFF') + rad('pe-gw5', '#FFB020') + rad('pe-gw6', '#FF3D7F') + rad('pe-gwf', '#FF1E3C') + rad('pe-gw7', '#FF5A1E') +
     lin('pe-fo', [[0, '#FFD21E'], [0.55, '#FF8A1E'], [1, '#FF3D2E']], 0, 1) + lin('pe-fi', [[0, '#FFFFFF'], [1, '#FFE680']], 0, 1) +
     '<clipPath id="pe-clip"><polygon points="' + PNZ_HEX + '"/></clipPath></defs></svg>';
   document.body.appendChild(d);

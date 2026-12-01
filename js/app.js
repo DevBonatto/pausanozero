@@ -84,7 +84,7 @@ function go(h){ if (location.hash === h) route(); else location.hash = h; }
 function showView(v){ ST.view = v; Object.entries(VIEWS).forEach(([k, id]) => $('#' + id).hidden = k !== v); document.body.classList.toggle('hojefit', v === 'hoje');
   const other = v === 'perfil' && ST.other && !(ST.user && ST.other === ST.user.username);
   document.querySelectorAll('#nav a').forEach(a => { if (a.dataset.v === v && !other) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }); }
-function route(){ const h = decodeURIComponent(location.hash.replace(/^#\/?/, '')); $('#auth').hidden = true; $('#edit').hidden = true; $('#embm').hidden = true; $('#howm').hidden = true; $('#embl').hidden = true;
+function route(){ const h = decodeURIComponent(location.hash.replace(/^#\/?/, '')); $('#auth').hidden = true; $('#edit').hidden = true; $('#embm').hidden = true; $('#howm').hidden = true; $('#embl').hidden = true; $('#embp').hidden = true;
   if (h.startsWith('album/')){ const [, col, who] = h.split('/'); if (!['albuns', 'perfil'].includes(ST.view)){ showView('albuns'); renderAlbuns(); } openBinder(col, who || null); return; }
   closeBinder();
   if (h === 'entrar' || h === 'criar'){ if ($('#game').hidden){ showView(ST.view); render(ST.view); } openAuth(h); return; }
@@ -100,7 +100,7 @@ function renderWho(){ const w = $('#who');
   const s = myStreak();
   w.innerHTML = '<span class="dots" aria-hidden="true">' + [0, 1, 2].map(i => '<i class="' + (i < Math.min(n, 3) ? 'on' : '') + '"></i>').join('') + '</span><b>' + n + '</b><span class="tw">' + (n === 1 ? ' tentativa' : ' tentativas') + '</span>' +
     '<a class="wf" href="#conquistas" aria-label="Sequência: ' + s + (s === 1 ? ' dia' : ' dias') + '">' + pnzFlameHTML(s, myPlayed()) + '</a>' +
-    '<a class="mini" href="#perfil" aria-label="Seu perfil"><img alt="" src="' + avURL(me) + '"></a>'; }
+    '<a class="mini' + (isCri(me) ? ' cri' : '') + '" href="#perfil" aria-label="Seu perfil"><img alt="" src="' + avURL(me) + '"></a>'; }
 
 // ---------------------------------------------------------------- HOJE
 // a faixa da sequência na Hoje (leva pra aba Conquistas)
@@ -204,27 +204,64 @@ function renderConq(){ const p = ST.user ? ST.me : null, list = pnzEmblems(p || 
     (best > 1 ? ' Recorde: <b>' + best + '</b>.' : '') + '</p>' +
     (sh != null ? '<div class="shl">' + SHIELD(sh >= 1) + SHIELD(sh >= 2) + '<span>' + sh + (sh === 1 ? ' escudo' : ' escudos') + ' · ganha 1 a cada 7 dias</span></div>' : '') + '</div></div>' +
     (!p ? '<p style="text-align:center;margin:0 0 6px"><a class="btn sm" href="#criar">Criar conta</a> <a class="btn sm" href="#entrar">Entrar</a></p>' : '');
-  // a sua vitrine: o emblema do nome + os 3 do perfil
-  const mine = p ? pnzMainEmb(p, list) : null, vit = p ? pnzVitrine(p, list) : [];
-  $('#qVit').innerHTML = !p ? '' : '<h3 class="s">Sua vitrine</h3><div class="vitbox"><div class="vtag"><small>Do lado do nome</small>' + (mine ? pnzTagHTML(mine) : '<span class="vnone">nenhum</span>') + '</div>' +
-    '<div class="vgrid">' + [0, 1, 2].map(i => vit[i] ? embCell(vit[i], {vit: true}) : '<span class="eitem vslot">+<small>vazio</small></span>').join('') + '</div>' +
-    '<p class="vhint">Toque num emblema que você já tem pra pôr do lado do nome ou na vitrine do perfil (até 3).</p></div>';
-  // as próximas missões: as que estão mais perto de sair (os secretos não entram)
-  const open = list.filter(b => !b.ok && !b.only && !b.secret && !embClosed(b)).sort((a, b) => b.cur/b.max - a.cur/a.max || (a.tier - b.tier));
-  $('#qMis').innerHTML = '<h3 class="s">Missões</h3>' + (open.length ? open.slice(0, 3).map(b => '<button class="mis" data-id="' + b.id + '">' + pnzEmbHTML(b, 'sm', true) + '<span class="tx"><b>' + esc(b.nome) + '</b><small>' + esc(b.desc) + '</small>' +
-    '<span class="bar" style="display:block"><i style="width:' + Math.round(100*b.cur/b.max) + '%"></i></span></span><span class="pc">' + b.cur + '/' + b.max + '</span></button>').join('') : '<p class="empty">Você completou todas as missões. Lenda.</p>');
+  // as abas: Emblemas (o catálogo), Vitrine (os 3 do perfil) e Do lado do nome
+  const tab = p ? (ST.conqTab || 'emb') : 'emb', mine = p ? pnzMainEmb(p, list) : null, vit = p ? pnzVitrine(p, list) : [];
+  $('#qTabs').hidden = !p;
+  $('#qTabs').innerHTML = [['emb', 'Emblemas'], ['vit', 'Vitrine'], ['nome', 'Do lado do nome']].map(([k, t]) => '<button role="tab" data-t="' + k + '" aria-selected="' + (k === tab) + '">' + t + '</button>').join('');
+  $('#qTabs').querySelectorAll('button').forEach(x => x.onclick = () => { ST.conqTab = x.dataset.t; renderConq(); });
+  const shown = list.filter(b => !b.only), got = shown.filter(b => b.ok).length, Q = $('#qList');
+  if (tab === 'vit'){ Q.innerHTML = conqVitrine(p, list, vit); return; }
+  if (tab === 'nome'){ Q.innerHTML = conqNome(p, list, mine); return; }
   // os emblemas: resumo, legenda das raridades e as abas por categoria
-  const shown = list.filter(b => !b.only), got = shown.filter(b => b.ok).length, cat = ST.conqCat || 'todos';
+  const cat = ST.conqCat || 'todos';
   const tabs = [['todos', 'Todos', '✨', shown]].concat(PNZ_GRUPOS.map(([g, nome, ic]) => [g, nome, ic, shown.filter(b => b.grp === g)]));
   const grid = bs => '<div class="egrid">' + bs.slice().sort((a, b) => a.tier - b.tier).map(b => embCell(b, {main: mine && mine.id === b.id, vit: vit.some(v => v.id === b.id)})).join('') + '</div>';
-  $('#qList').innerHTML = '<div class="qsum"><b>' + got + ' de ' + shown.length + ' emblemas</b><span>toque pra ver como ganhar</span></div><span class="bar" style="display:block"><i style="width:' + Math.round(100*got/Math.max(1, shown.length)) + '%"></i></span>' +
-    '<div class="tlegend">' + [1, 2, 3, 4, 5, 6].map(t => '<span class="tl t' + t + '"><i></i>' + PNZ_TIERS[t] + '</span>').join('') + '</div>' +
+  Q.innerHTML = '<div class="qsum"><b>' + got + ' de ' + shown.length + ' emblemas</b><span>toque pra ver como ganhar</span></div><span class="bar" style="display:block"><i style="width:' + Math.round(100*got/Math.max(1, shown.length)) + '%"></i></span>' +
+    '<div class="tlegend">' + [1, 2, 3, 4, 5, 6, 7].map(t => '<span class="tl t' + t + '"><i></i>' + PNZ_TIERS[t] + '</span>').join('') + '</div>' +
     '<div class="ctabs" role="tablist">' + tabs.map(([g, nome, ic, bs]) => '<button role="tab" data-c="' + g + '" aria-selected="' + (g === cat) + '">' + ic + ' ' + nome + ' <small>' + bs.filter(b => b.ok).length + '/' + bs.length + '</small></button>').join('') + '</div>' +
-    (cat === 'todos' ? PNZ_GRUPOS.map(([g, nome, ic]) => { const bs = shown.filter(b => b.grp === g); return bs.length ? '<h3 class="s">' + ic + ' ' + nome + ' <small class="gc">' + bs.filter(b => b.ok).length + '/' + bs.length + '</small></h3>' + grid(bs) : ''; }).join('')
-      : (cat === 'sec' ? '<p class="vhint" style="margin:12px 0 0">Os secretos só mostram o que pedem depois que alguém conquista. Boa sorte.</p>' : '') + '<div style="height:12px"></div>' + grid(shown.filter(b => b.grp === cat)));
-  document.querySelectorAll('#qList .ctabs button').forEach(b => b.onclick = () => { ST.conqCat = b.dataset.c; renderConq(); const t = $('#qList .ctabs'); if (t) t.scrollIntoView({block: 'start', behavior: 'smooth'}); });
+    (cat === 'todos' ? PNZ_GRUPOS.map(([g, nome, ic]) => { const bs = shown.filter(b => b.grp === g); return bs.length ? '<h3 class="s">' + ic + ' ' + nome + ' <small class="gc">' + bs.filter(b => b.ok).length + '/' + bs.length + '</small></h3>' + (g === 'hc' ? '<p class="vhint" style="margin:-4px 0 10px">Os mais difíceis do jogo. Quase ninguém vai ter.</p>' : '') + grid(bs) : ''; }).join('')
+      : (cat === 'sec' ? '<p class="vhint" style="margin:12px 0 0">Os secretos só mostram o que pedem depois que alguém conquista. Boa sorte.</p>' : cat === 'hc' ? '<p class="vhint" style="margin:12px 0 0">Os mais difíceis do jogo. Quase ninguém vai ter.</p>' : '') + '<div style="height:12px"></div>' + grid(shown.filter(b => b.grp === cat)));
+  Q.querySelectorAll('.ctabs button').forEach(b => b.onclick = () => { ST.conqCat = b.dataset.c; renderConq(); const t = $('#qList .ctabs'); if (t) t.scrollIntoView({block: 'start', behavior: 'smooth'}); });
   const sel = $('#qList .ctabs [aria-selected="true"]'); if (sel) sel.scrollIntoView({block: 'nearest', inline: 'center'});
-  document.querySelectorAll('#qVit .eitem[data-id], #qMis .mis, #qList .eitem').forEach(b => b.onclick = () => openEmb(b.dataset.id, p || {}, !!p)); }
+  Q.querySelectorAll('.eitem').forEach(b => b.onclick = () => openEmb(b.dataset.id, p || {}, !!p)); }
+// o que aparece no perfil: a vitrine (3), todos os emblemas ou nada
+const embMode = p => { const e = p && p.avatar && p.avatar.e; return e === 'a' || e === 'n' ? e : 'v'; };
+// aba Vitrine: onde aparece, o que mostrar e os 3 espaços (tocar num espaço abre os seus emblemas)
+function conqVitrine(p, list, vit){ const m = embMode(p), ok = list.filter(b => b.ok && !b.only);
+  const html = '<p class="vexp">A vitrine aparece no seu <b>perfil</b>, na seção <b>Emblemas</b>, logo abaixo da descrição e dos botões. Quem visita o seu perfil vê.</p>' +
+    '<div class="vmode"><b>O que mostrar no perfil</b><div class="priv" id="qMode">' + [['v', 'Vitrine (3)'], ['a', 'Todos'], ['n', 'Esconder']].map(([k, t]) => '<button data-m="' + k + '" aria-pressed="' + (k === m) + '">' + t + '</button>').join('') + '</div>' +
+    '<p class="privtx" style="margin:8px 0 0">' + (m === 'v' ? 'Mostra os 3 que você escolher aqui embaixo.' : m === 'a' ? 'Mostra todos os emblemas que você já ganhou (' + ok.length + ').' : 'Ninguém vê os seus emblemas no perfil. O do lado do nome continua (se tiver).') + '</p></div>' +
+    (m === 'v' ? '<h4 class="qh">Seus 3 em destaque</h4><div class="vgrid">' + [0, 1, 2].map(i => vit[i] ? embCell(vit[i], {vit: true}).replace('<button class="eitem', '<button data-s="' + i + '" class="eitem') : '<button class="vslotb" data-s="' + i + '"><span>+</span><small>escolher</small></button>').join('') + '</div>' +
+      '<p class="vhint">Toque num espaço pra escolher entre os emblemas que você já tem.' + (ok.length ? '' : ' Você ainda não tem nenhum: jogue pra ganhar o primeiro.') + '</p>' : '');
+  setTimeout(() => { document.querySelectorAll('#qMode button').forEach(x => x.onclick = () => setEmbMode(x.dataset.m)); document.querySelectorAll('#qList [data-s]').forEach(x => x.onclick = () => openPicker(+x.dataset.s)); });
+  return html; }
+// aba Do lado do nome: ligar/desligar, prévia com e sem, e escolher qual
+function conqNome(p, list, mine){ const ok = list.filter(b => b.ok).sort((a, b) => PNZ_TORD(b.tier) - PNZ_TORD(a.tier)), cand = mine || ok[0] || null, on = !!mine;
+  const av = '<img alt="" src="' + avURL(p) + '">', r = Object.assign({}, p);
+  const prev = (withB, label) => { const rr = Object.assign({}, r, {avatar: Object.assign({}, p.avatar || {}, {t: withB && cand ? cand.id : 'none'})}), b = withB ? cand : null, cur = withB === on;
+    return '<div class="npc' + (cur ? ' on' : '') + '"><small>' + label + (cur ? ' · AGORA' : '') + '</small><div class="nh">' + av + '<div><b>@' + esc(p.username) + '</b>' + (b ? pnzTagHTML(b) : '') + '</div></div>' +
+      '<div class="nf">' + nameRow(Object.assign(rr, {streak: p.streak || 0})) + '</div></div>'; };
+  const html = '<p class="vexp">Esse emblema fica <b>colado no seu nome</b>: no topo do perfil, no ranking, no feed e na busca. É o primeiro que as pessoas veem.</p>' +
+    '<div class="nmsw"><div><b>Emblema do lado do nome</b><small>' + (on ? 'Ligado: ' + esc(mine.tier === 'F' ? 'Founder' : mine.nome) : 'Desligado: só o seu nome') + '</small></div><button class="sw2" id="qSw" role="switch" aria-checked="' + on + '" aria-label="Emblema do lado do nome"' + (cand ? '' : ' disabled') + '></button></div>' +
+    (cand ? '<div class="nprev">' + prev(false, 'SEM EMBLEMA') + prev(true, 'COM EMBLEMA') + '</div>' : '') +
+    '<h4 class="qh">Escolha qual</h4>' + (ok.length ? '<div class="egrid' + (on ? '' : ' dim') + '">' + ok.map(b => embCell(b).replace('class="eitem', 'class="eitem' + (on && mine.id === b.id ? ' sel' : ''))).join('') + '</div>' : '<p class="pembh">Você ainda não tem emblemas. Jogue pra ganhar o primeiro.</p>');
+  setTimeout(() => { const sw = $('#qSw'); if (sw) sw.onclick = () => setMainEmb(on ? null : cand.id); document.querySelectorAll('#qList .egrid .eitem').forEach(x => x.onclick = () => { if (on && mine.id === x.dataset.id) openEmb(x.dataset.id, p, true); else setMainEmb(x.dataset.id); }); });
+  return html; }
+// o seletor: toca num espaço da vitrine e escolhe entre os emblemas que já tem
+function openPicker(slot){ const p = ST.me; if (!p) return; const list = pnzEmblems(p), vit = pnzVitrine(p, list), ok = list.filter(b => b.ok && !b.only).sort((a, b) => PNZ_TORD(b.tier) - PNZ_TORD(a.tier)), cur = vit[slot];
+  $('#epTitle').textContent = cur ? 'Trocar o emblema ' + (slot + 1) : 'Escolha o emblema ' + (Math.min(slot, vit.length) + 1);
+  $('#epBody').innerHTML = (cur ? '<button class="btn" id="epOut">Tirar ' + esc(cur.nome) + ' da vitrine</button>' : '') +
+    (ok.length ? '<div class="egrid">' + ok.map(b => { const at = vit.findIndex(v => v.id === b.id); return embCell(b, {vit: at >= 0}).replace('class="eitem', 'class="eitem' + (at === slot ? ' sel' : '')).replace('</button>', (at >= 0 && at !== slot ? '<em class="vk">na vitrine</em>' : '') + '</button>'); }).join('') + '</div>'
+      : '<p class="pembh">Você ainda não tem emblemas. Jogue pra ganhar o primeiro e ele aparece aqui.</p>');
+  const o = $('#epOut'); if (o) o.onclick = () => setVitrine(vit.filter((v, i) => i !== slot).map(v => v.id));
+  $('#epBody').querySelectorAll('.eitem').forEach(x => x.onclick = () => { const id = x.dataset.id, ids = vit.map(v => v.id), j = ids.indexOf(id);
+    if (j === slot){ $('#embp').hidden = true; return; }
+    if (j >= 0){ if (ids[slot]) ids[j] = ids[slot]; else ids.splice(j, 1); }
+    if (slot < ids.length) ids[slot] = id; else ids.push(id);
+    setVitrine(ids.filter(Boolean).slice(0, 3), id); });
+  $('#embp').hidden = false; }
+$('#epClose').onclick = () => $('#embp').hidden = true; $('#embp').addEventListener('click', ev => { if (ev.target.id === 'embp') $('#embp').hidden = true; });
+async function setEmbMode(m){ const r = await saveEmbs({e: m}); if (!r) return; CACHE = {}; await loadMe(); toast(m === 'v' ? 'Pronto: o perfil mostra a sua vitrine.' : m === 'a' ? 'Pronto: o perfil mostra todos os seus emblemas.' : 'Pronto: seus emblemas não aparecem no perfil.'); render(ST.view); }
 // o detalhe do emblema: como ganhar, progresso, "usar do lado do nome" e "pôr na vitrine"
 function openEmb(id, p, own){ const list = pnzEmblems(p), b = list.find(x => x.id === id); if (!b) return;
   const main = own ? pnzMainEmb(p, list) : null, isMain = !!(main && main.id === b.id), vit = own ? pnzVitrine(p, list) : [], inVit = vit.some(v => v.id === b.id);
@@ -237,16 +274,16 @@ function openEmb(id, p, own){ const list = pnzEmblems(p), b = list.find(x => x.i
   $('#embm').hidden = false; const u = $('#ebUse'); if (u) u.onclick = () => setMainEmb(isMain ? null : b.id);
   const v = $('#ebVit'); if (v) v.onclick = () => { if (inVit) setVitrine(vit.filter(x => x.id !== b.id).map(x => x.id)); else if (vit.length >= 3) toast('A vitrine já tem 3. Tire um emblema dela primeiro.', 3200); else setVitrine(vit.map(x => x.id).concat([b.id]), b.id); }; }
 async function saveEmbs(patch){ const p = ST.me; if (!p) return null; const av = Object.assign({}, p.avatar || {}, patch);
-  document.querySelectorAll('#ebBody .btn').forEach(x => x.disabled = true);
-  const r = await API.saveProfile(p.bio || '', av, p.featured || []); document.querySelectorAll('#ebBody .btn').forEach(x => x.disabled = false);
+  const bt = document.querySelectorAll('#ebBody .btn, #epBody button, #qList button'); bt.forEach(x => x.disabled = true);
+  const r = await API.saveProfile(p.bio || '', av, p.featured || []); bt.forEach(x => x.disabled = false);
   if (!r || !r.ok){ toast(PNZ_ERR[r && r.erro] || PNZ_ERR.rede); return null; } return r; }
 async function setMainEmb(id){ const r = await saveEmbs({t: id || 'none'}); if (!r) return;
   // o servidor confere: emblema que a pessoa não tem não é salvo
-  if (id && r.emblema !== undefined && r.emblema !== id){ $('#embm').hidden = true; await loadMe(); toast('Não deu: esse emblema ainda não é seu.'); render(ST.view); return; }
-  CACHE = {}; $('#embm').hidden = true; await loadMe(); toast(id ? 'Pronto: ' + pnzEmbById(id).nome + ' aparece do lado do seu nome.' : 'Pronto: nenhum emblema do lado do nome.'); render(ST.view); }
+  if (id && r.emblema !== undefined && r.emblema !== id){ $('#embm').hidden = true; $('#embp').hidden = true; await loadMe(); toast('Não deu: esse emblema ainda não é seu.'); render(ST.view); return; }
+  CACHE = {}; $('#embm').hidden = true; $('#embp').hidden = true; await loadMe(); toast(id ? 'Pronto: ' + (id === 'founder' ? 'FOUNDER' : pnzEmbById(id).nome) + ' aparece do lado do seu nome.' : 'Pronto: nenhum emblema do lado do nome.'); render(ST.view); }
 async function setVitrine(ids, added){ const r = await saveEmbs({v: ids}); if (!r) return;
-  if (added && Array.isArray(r.vitrine) && !r.vitrine.includes(added)){ $('#embm').hidden = true; await loadMe(); toast('Não deu: esse emblema ainda não é seu.'); render(ST.view); return; }
-  CACHE = {}; $('#embm').hidden = true; await loadMe(); toast(added ? 'Pronto: ' + pnzEmbById(added).nome + ' está na sua vitrine.' : 'Pronto: vitrine atualizada.'); render(ST.view); }
+  if (added && Array.isArray(r.vitrine) && !r.vitrine.includes(added)){ $('#embm').hidden = true; $('#embp').hidden = true; await loadMe(); toast('Não deu: esse emblema ainda não é seu.'); render(ST.view); return; }
+  CACHE = {}; $('#embm').hidden = true; $('#embp').hidden = true; await loadMe(); toast(added ? 'Pronto: ' + pnzEmbById(added).nome + ' está na sua vitrine.' : 'Pronto: vitrine atualizada.'); render(ST.view); }
 // todos os emblemas de um jogador (no perfil dele)
 function openEmbList(p, own){ const list = pnzEmblems(p), got = list.filter(b => b.ok).sort((a, b) => PNZ_TORD(b.tier) - PNZ_TORD(a.tier));
   $('#elTitle').textContent = (own ? 'Seus emblemas' : 'Emblemas de @' + p.username) + ' (' + got.length + ')';
@@ -290,7 +327,7 @@ async function renderPerfil(){ const own = !ST.other || (ST.user && ST.other ===
   if (!p){ $('#pBox').hidden = false; $('#pName').textContent = '…'; try { p = await API.player(own ? ST.user.username : ST.other); } catch(e){} if (!p){ $('#pBox').hidden = true; $('#pGuest').hidden = true; toast('Jogador não encontrado.'); return; } if (own) ST.me = p; }
   SHOWN = p; $('#pBox').hidden = false; $('#pOwn').hidden = !own;
   const L = p.level, x0 = pnzLevelXp(L), x1 = pnzLevelXp(L + 1);
-  $('#pAva').src = avURL(p); $('#pAva').alt = 'Boneco de @' + p.username; $('#pName').innerHTML = '@' + esc(p.username) + vb(p);
+  $('#pAva').src = avURL(p); $('#pAva').alt = 'Boneco de @' + p.username; $('#pAvw').classList.toggle('cri', isCri(p)); $('#pName').innerHTML = '@' + esc(p.username) + vb(p);
   const lock0 = !own && p.locked, embs = lock0 ? null : pnzEmblems(p), mainB = pnzMainEmb(p, embs);
   $('#pTag').innerHTML = mainB ? '<button class="tagb" type="button" aria-label="Ver o emblema ' + esc(mainB.nome) + '">' + pnzTagHTML(mainB) + '</button>' : ''; $('#pTag').hidden = !mainB;
   if (mainB) $('#pTag button').onclick = () => openEmb(mainB.id, p, own);
@@ -299,14 +336,17 @@ async function renderPerfil(){ const own = !ST.other || (ST.user && ST.other ===
     '<a class="scf" href="' + (own ? '#conquistas' : '#u/' + encodeURIComponent(p.username)) + '" title="Sequência: ' + (p.streak || 0) + ' dias seguidos">' + pnzFlameHTML(p.streak || 0, !own || p.played_today !== false) + '<small>' + ((p.streak || 0) === 1 ? 'dia' : 'dias') + '</small></a>' + (!own && fr ? '<span class="pill fr">amigos</span>' : !own && p.follows_me ? '<span class="pill">segue você</span>' : '');
   $('#pSoc').querySelectorAll('.sc').forEach(b => b.onclick = () => openFollowList(p.username, b.dataset.k));
   const lock = !own && p.locked; $('#pMain').hidden = lock; $('#pLock').hidden = !lock;
-  // a vitrine: 3 emblemas em destaque (escolhidos; quem nunca escolheu mostra os mais raros) + "todos os emblemas"
-  const got = embs ? embs.filter(b => b.ok) : [], vit = embs ? pnzVitrine(p, embs) : [], pe = $('#pEmb');
-  pe.hidden = lock || (!own && !got.length);
-  pe.innerHTML = '<div class="pvit">' + [0, 1, 2].map(i => vit[i] ? '<button type="button" class="pv t' + vit[i].tier + '" data-id="' + vit[i].id + '">' + pnzEmbHTML(vit[i], 'md') + '<b>' + esc(vit[i].nome) + '</b><small class="tl t' + vit[i].tier + '">' + PNZ_TIERS[vit[i].tier] + '</small></button>'
-      : (own ? '<a class="pv empty" href="#conquistas"><span>+</span><small>escolher</small></a>' : '<span class="pv empty"><span>—</span></span>')).join('') + '</div>' +
-    '<button type="button" class="pall">' + (own && !got.length ? 'Ver missões e emblemas →' : 'Todos os emblemas (' + got.length + ') →') + '</button>';
-  pe.querySelectorAll('.pv[data-id]').forEach(b => b.onclick = () => openEmb(b.dataset.id, p, own));
-  pe.querySelector('.pall').onclick = () => { if (own) go('#conquistas'); else openEmbList(p, own); };
+  // a seção Emblemas: a vitrine (3), todos os emblemas ou nada (a pessoa escolhe nas Conquistas)
+  const got = embs ? embs.filter(b => b.ok) : [], gotS = got.filter(b => !b.only), vit = embs ? pnzVitrine(p, embs) : [], pe = $('#pEmb'), mode = embMode(p);
+  $('#pEmbS').hidden = lock0 || (!own && (!gotS.length || mode === 'n'));
+  const pvb = b => '<button type="button" class="pv t' + b.tier + '" data-id="' + b.id + '">' + pnzEmbHTML(b, 'md') + '<b>' + esc(b.nome) + '</b><small class="tl t' + b.tier + '">' + PNZ_TIERS[b.tier] + '</small></button>';
+  pe.innerHTML = mode === 'n' ? '<a class="pembh" href="#conquistas" style="display:block">Seus emblemas estão escondidos do perfil. Só você vê este aviso. Mudar →</a>'
+    : mode === 'a' ? (gotS.length ? '<div class="pallg">' + gotS.slice().sort((a, b) => PNZ_TORD(b.tier) - PNZ_TORD(a.tier)).map(b => '<button type="button" data-id="' + b.id + '">' + pnzEmbHTML(b, 'md') + '<b>' + esc(b.nome) + '</b></button>').join('') + '</div>' : '<a class="pembh" href="#conquistas" style="display:block">Nenhum emblema ainda. Ver como ganhar →</a>')
+    : '<div class="pvit">' + [0, 1, 2].map(i => vit[i] ? pvb(vit[i]) : (own ? '<button type="button" class="pv empty" data-s="' + i + '"><span>+</span><small>escolher</small></button>' : '<span class="pv empty"><span>—</span></span>')).join('') + '</div>' +
+      '<button type="button" class="pall">' + (own && !gotS.length ? 'Ver como ganhar emblemas →' : 'Todos os emblemas (' + gotS.length + ') →') + '</button>';
+  pe.querySelectorAll('[data-id]').forEach(b => b.onclick = () => openEmb(b.dataset.id, p, own));
+  pe.querySelectorAll('[data-s]').forEach(b => b.onclick = () => openPicker(+b.dataset.s));
+  const pa = pe.querySelector('.pall'); if (pa) pa.onclick = () => { if (own){ ST.conqTab = 'emb'; go('#conquistas'); } else openEmbList(p, own); };
   $('#sEmb').textContent = got.length;
   if (lock) $('#pLock').innerHTML = p.privacy === 'privado' ? '<b>🔒 Perfil privado</b>As cartas de @' + esc(p.username) + ' não aparecem pra ninguém.' : '<b>🔒 Só para amigos</b>As cartas de @' + esc(p.username) + ' aparecem só pra amigos. Quando vocês dois se seguirem, aparece tudo aqui.';
   $('#pLvl').innerHTML = '<span class="lvl">NÍVEL ' + L + '</span>'; $('#pXp').textContent = p.xp + ' / ' + x1 + ' XP'; $('#pXpBar').style.width = Math.round(100*(p.xp - x0)/(x1 - x0)) + '%';
