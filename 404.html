@@ -232,10 +232,10 @@ h3.s{font-family:var(--display);font-weight:800;font-size:20px;letter-spacing:.6
 .count{float:right;font-weight:600;color:var(--muted);font-size:12px}
 /* a barra de abas flutuando */
 .nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(12px + env(safe-area-inset-bottom,0px));display:flex;gap:2px;background:rgba(29,21,54,.94);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:2px solid var(--line);border-radius:999px;padding:5px;box-shadow:0 10px 30px rgba(0,0,0,.45);z-index:20;max-width:calc(100vw - 24px)}
-.nav a{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:70px;padding:7px 8px;border-radius:999px;color:var(--muted);font-size:11.5px;font-weight:600;text-decoration:none}
+.nav a{display:flex;flex-direction:column;align-items:center;gap:1px;min-width:62px;padding:7px 6px;border-radius:999px;color:var(--muted);font-size:11.5px;font-weight:600;text-decoration:none}
 .nav a svg{width:22px;height:22px}
 .nav a[aria-current="page"]{background:var(--yellow);color:var(--shadow)}
-@media (max-width:360px){.nav a{min-width:60px;padding:7px 4px}}
+@media (max-width:380px){.nav a{min-width:0;padding:7px 5px;font-size:10.5px}}
 .toast{position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:60;background:var(--text);color:var(--shadow);font-weight:700;border-radius:14px;padding:10px 16px;box-shadow:0 8px 24px rgba(0,0,0,.4);max-width:calc(100vw - 32px);text-align:center}
 /* o desafio (tela cheia) */
 body.playing{padding-bottom:16px}
@@ -325,6 +325,110 @@ div.item{cursor:default} .item .ilink{display:flex;align-items:center;gap:10px;f
 .priv button{appearance:none;border:2px solid var(--line);background:var(--surface2);border-radius:12px;padding:8px 4px;font-weight:700;cursor:pointer;color:var(--muted);font-size:14px}
 .priv button[aria-pressed="true"]{background:var(--yellow);color:var(--shadow);border-color:var(--shadow)}
 .privtx{color:var(--muted);font-size:13px;margin:8px 0 0}
+
+/* EMBLEMAS (conquistas): hexágono na cor da raridade, com brilho, raios e estrelinhas nas mais raras */
+.emb{display:inline-block;flex:none;line-height:0;vertical-align:middle;position:relative}
+.emb svg{width:100%;height:100%;overflow:visible}
+.emb.s-xs{width:20px;height:20px}.emb.s-sm{width:36px;height:36px}.emb.s-md{width:62px;height:62px}.emb.s-lg{width:136px;height:136px}
+.emb .sw{animation:embSweep 3.6s ease-in-out infinite}
+.emb.t3 .sw{animation-duration:3s}.emb.t4 .sw,.emb.t5 .sw,.emb.t6 .sw,.emb.tF .sw{animation-duration:2.6s}
+.emb .gl{transform-box:view-box;transform-origin:32px 32px;animation:embGlow 2.4s ease-in-out infinite}
+.emb .ry{transform-box:view-box;transform-origin:32px 32px;animation:embSpin 14s linear infinite}
+.emb.tF .ry{animation-duration:8s}.emb.tF .gl{animation-duration:1.6s}
+.emb .spk{transform-box:fill-box;transform-origin:center;opacity:0;animation:embTw 2.4s ease-in-out infinite}
+.emb.tF .eyes{animation:embEyes 1.8s ease-in-out infinite}
+.emb.s-xs .ry,.emb.s-xs .spk,.emb.s-xs .gl{display:none}
+.emb.off{filter:saturate(.4)}
+@keyframes embSweep{0%,55%{transform:translateX(-16px)}100%{transform:translateX(88px)}}
+@keyframes embGlow{0%,100%{opacity:.4;transform:scale(.88)}50%{opacity:1;transform:scale(1.04)}}
+@keyframes embSpin{to{transform:rotate(360deg)}}
+@keyframes embTw{0%,100%{opacity:0;transform:scale(.3)}50%{opacity:1;transform:scale(1)}}
+@keyframes embEyes{0%,100%{opacity:.7}50%{opacity:1;filter:drop-shadow(0 0 1.4px #FF1E3C) drop-shadow(0 0 2.6px #FF1E3C)}}
+/* a etiqueta do lado do nome (tipo a tag do Discord) */
+.tagp{display:inline-flex;align-items:center;gap:5px;border:2px solid var(--shadow);border-radius:999px;padding:2px 10px 2px 3px;font-family:var(--display);font-weight:800;font-size:13px;letter-spacing:.7px;text-transform:uppercase;
+  box-shadow:2px 3px 0 var(--shadow);white-space:nowrap;line-height:1.25;color:var(--shadow);background:var(--tg);position:relative;overflow:hidden;vertical-align:middle;max-width:100%}
+.tagp b{position:relative;z-index:1;overflow:hidden;text-overflow:ellipsis}
+.tagp .emb{position:relative;z-index:1}
+.tagp::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.6) 50%,transparent 65%);transform:translateX(-130%);animation:tagShine 3.4s ease-in-out infinite;pointer-events:none}
+.tagp.t1{--tg:linear-gradient(135deg,#fff,#D4CEF0 45%,#A49CCC)}.tagp.t1::after{display:none}
+.tagp.t2{--tg:linear-gradient(135deg,#C8FFD9,#2EE86A 55%,#1BB257)}
+.tagp.t3{--tg:linear-gradient(135deg,#C9DBFF,#4F8CFF 55%,#2D5FD6);color:#fff;text-shadow:1px 1px 0 var(--shadow)}
+.tagp.t4{--tg:linear-gradient(135deg,#F0D9FF,#C06BFF 55%,#8A35D6);color:#fff;text-shadow:1px 1px 0 var(--shadow)}
+.tagp.t5{--tg:linear-gradient(135deg,#FFF3B0,#FFB020 55%,#E07A00);box-shadow:2px 3px 0 var(--shadow),0 0 12px rgba(255,176,32,.45)}
+.tagp.t6{--tg:linear-gradient(90deg,#FF3D7F,#FFD21E,#2EE86A,#2EE8F0,#7B3DFF,#FF3D7F);background-size:300% 100%;animation:tagHolo 5s linear infinite;box-shadow:2px 3px 0 var(--shadow),0 0 12px rgba(255,61,127,.45)}
+.tagp.tF{--tg:linear-gradient(90deg,#14000A,#6A001C 50%,#14000A);background-size:200% 100%;animation:tagF 3s linear infinite,fGlow 1.8s ease-in-out infinite;color:#FF5468;border-color:#FF1E3C;letter-spacing:2.6px;padding-right:12px}
+.tagp.tF b{text-shadow:0 0 6px rgba(255,30,60,.95),0 0 2px #FF1E3C;animation:fFlick 3.2s infinite}
+.tagp.tF::after{background:linear-gradient(105deg,transparent 35%,rgba(255,80,100,.45) 50%,transparent 65%)}
+@keyframes tagShine{0%,62%{transform:translateX(-130%)}100%{transform:translateX(130%)}}
+@keyframes tagHolo{to{background-position:300% 0}}
+@keyframes tagF{to{background-position:200% 0}}
+@keyframes fGlow{0%,100%{box-shadow:2px 3px 0 var(--shadow),0 0 6px rgba(255,30,60,.45)}50%{box-shadow:2px 3px 0 var(--shadow),0 0 16px rgba(255,30,60,.9)}}
+@keyframes fFlick{0%,44%,48%,100%{opacity:1}46%{opacity:.35}74%{opacity:.8}76%{opacity:1}}
+/* o foguinho da sequência */
+.flm{display:inline-flex;align-items:center;gap:2px;font-family:var(--display);font-weight:800;color:var(--muted);white-space:nowrap;vertical-align:middle;line-height:1}
+.flm .fl{width:1.2em;height:1.2em;overflow:visible;flex:none}
+.flm.on{color:#FF9A2E}
+.fl .fo{fill:url(#pe-fo)}.fl .fi{fill:url(#pe-fi)}
+.fl.off .fo{fill:#5B5183}.fl.off .fi{fill:#8C82B8}
+.fl:not(.off) .fo{transform-box:fill-box;transform-origin:50% 100%;animation:flk 1.1s ease-in-out infinite alternate}
+.fl:not(.off) .fi{transform-box:fill-box;transform-origin:50% 100%;animation:flk2 .75s ease-in-out infinite alternate}
+@keyframes flk{0%{transform:scale(1,1) skewX(0)}50%{transform:scale(.96,1.06) skewX(-3deg)}100%{transform:scale(1.03,.97) skewX(3deg)}}
+@keyframes flk2{0%{transform:scale(1,1)}100%{transform:scale(.88,1.14)}}
+.who .flm{font-size:17px;color:var(--text)}.who .flm.on{color:#FFB35A}
+.item .flm{font-size:13px;margin-left:5px}
+.item .emb.s-xs{margin-left:4px}
+@media (max-width:420px){.who .tw{display:none}}
+/* perfil: etiqueta, fileira de emblemas */
+.ptag{margin:6px 0 2px;min-height:0}
+.erow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:12px}
+.erow button{appearance:none;border:0;background:none;padding:0;cursor:pointer;line-height:0}
+.erow .more{font-family:var(--display);font-weight:800;font-size:14px;color:var(--muted);line-height:1;padding:0 4px}
+.erow a{font-size:13px;font-weight:700;margin-left:4px}
+.erow .empty0{color:var(--muted);font-size:13px}
+/* CONQUISTAS */
+.streak{display:flex;gap:14px;align-items:center;background:linear-gradient(135deg,rgba(255,138,30,.2),var(--surface) 60%);border:2px solid #FF8A1E;border-radius:20px;padding:14px 16px;margin:10px 0 12px;box-shadow:4px 5px 0 var(--shadow)}
+.streak.cold{border-color:var(--line);background:var(--surface)}
+.streak .flm{font-size:44px;flex-direction:column;gap:0}
+.streak .flm b{font-size:34px;margin-top:-4px}
+.streak .st{flex:1;min-width:0}
+.streak .st h4{margin:0;font-family:var(--display);font-weight:800;font-size:22px;letter-spacing:.4px;line-height:1.1}
+.streak .st p{margin:4px 0 0;color:var(--muted);font-size:13px}
+.streak .st p b{color:var(--text)}
+.shl{display:inline-flex;gap:4px;align-items:center;margin-top:8px;font-size:12px;color:var(--muted);font-weight:700}
+.shl svg{width:22px;height:22px}.shl svg.no{opacity:.25;filter:grayscale(1)}
+details.how{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-bottom:12px;font-size:14px}
+details.how summary{cursor:pointer;font-weight:700}
+details.how ul{margin:8px 0 2px;padding-left:20px;color:var(--muted)} details.how li{margin:4px 0} details.how b{color:var(--text)}
+.qsum{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:18px 0 6px}
+.qsum b{font-family:var(--display);font-weight:800;font-size:20px} .qsum span{color:var(--muted);font-size:13px}
+.mis{display:flex;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:10px 12px;margin-bottom:8px;width:100%;text-align:left;color:inherit;cursor:pointer;appearance:none}
+.mis .tx{flex:1;min-width:0}.mis .tx b{display:block;font-size:15px}.mis .tx small{display:block;color:var(--muted);font-size:12.5px;line-height:1.3}
+.mis .bar{height:8px;margin-top:6px}
+.mis .pc{font-family:var(--display);font-weight:800;font-size:15px;flex:none;color:var(--muted)}
+.egrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.eitem{appearance:none;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:10px 6px 9px;display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;color:inherit;text-align:center;min-width:0;position:relative}
+.eitem.ok{border-color:#5A4A9A;background:linear-gradient(180deg,var(--surface2),var(--surface))}
+.eitem b{font-size:12.5px;line-height:1.15;font-weight:700;overflow-wrap:anywhere}
+.eitem small{font-size:11px;color:var(--muted);line-height:1.1}
+.eitem .bar{height:5px;width:80%}
+.eitem.main::before{content:'NO NOME';position:absolute;top:-7px;left:50%;transform:translateX(-50%);font-family:var(--display);font-weight:800;font-size:10px;letter-spacing:1px;background:var(--yellow);color:var(--shadow);border:2px solid var(--shadow);border-radius:999px;padding:0 6px;white-space:nowrap}
+.tl{font-family:var(--display);font-weight:800;font-size:13px;letter-spacing:1.5px;text-transform:uppercase}
+.tl.t1{color:#D4CEF0}.tl.t2{color:#2EE86A}.tl.t3{color:#6FA0FF}.tl.t4{color:#C06BFF}.tl.t5{color:#FFB020}.tl.t6{color:#FF3D7F}.tl.tF{color:#FF3D52}
+.ebig{text-align:center;padding:4px 0 2px}
+.ebig h3{font-family:var(--display);font-weight:800;font-size:28px;margin:8px 0 2px;letter-spacing:.5px}
+.ebig p{color:var(--muted);margin:8px auto 0;max-width:34ch}
+.ebig .bar{height:10px;max-width:280px;margin:14px auto 4px}
+.ebig small{color:var(--muted);font-size:12px}
+.ebig .btn{margin-top:14px}
+.who a.wf{text-decoration:none;display:inline-flex}
+.soc .scf{display:inline-flex;align-items:center;gap:3px;text-decoration:none;color:var(--muted)}.soc .scf .flm{font-size:17px;color:var(--text)}.soc .scf .flm.on{color:#FFB35A}.soc .scf small{font-size:14px}
+.tagb{appearance:none;background:none;border:0;padding:0;cursor:pointer;max-width:100%;line-height:0}
+.hstreak{display:flex;justify-content:center;margin:14px 0 0}
+.hstreak a{display:inline-flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:6px 14px 6px 10px;font-size:13.5px;color:var(--text);text-decoration:none;font-weight:600}
+.hstreak a .flm{font-size:19px}
+.hstreak a.warn{border-color:#FF8A1E}
+.btn.train{margin:10px auto 0;display:flex;gap:6px}
+@media (prefers-reduced-motion:reduce){.emb *,.tagp,.tagp *,.tagp::after,.fl *{animation:none!important}}
 </style>
 </head>
 <body>
@@ -346,12 +450,14 @@ div.item{cursor:default} .item .ilink{display:flex;align-items:center;gap:10px;f
       <h1 id="hTitle"></h1>
       <div class="chips" id="hChips"></div>
       <button class="btn go" id="hPlay">FAZER O DESAFIO</button>
+      <button class="btn train" id="hTrain" hidden>Treinar</button>
       <p class="sub" id="hSub"></p>
+      <div class="hstreak" id="hStreak" hidden></div>
       <p class="next" id="hNext"></p>
     </section>
     <div class="panel" id="hHow" style="margin-top:22px">
       <b>Como funciona</b>
-      <ol class="rules"><li><b>1</b><span>Toda carta nova sai junto com um vídeo no @pausanozero.</span></li><li><b>2</b><span>Toque na tela no instante em que o item encostar na água. São 3 tentativas por dia.</span></li><li><b>3</b><span>Acertou dentro do tempo da categoria? A cópia é sua, com número e o seu nome. Errou por até 5 ms, ela vira holográfica.</span></li><li><b>4</b><span>Cada carta tem tiragem limitada. Quando acabar, acabou.</span></li></ol>
+      <ol class="rules"><li><b>1</b><span>Toda carta nova sai junto com um vídeo no @pausanozero.</span></li><li><b>2</b><span>Toque na tela no instante em que o item encostar na água. São 3 tentativas por dia.</span></li><li><b>3</b><span>Acertou dentro do tempo da categoria? A cópia é sua, com número e o seu nome. Errou por até 5 ms, ela vira holográfica.</span></li><li><b>4</b><span>Cada carta tem tiragem limitada. Quando acabar, acabou.</span></li><li><b>5</b><span>Jogue todo dia (até um treino conta) pra manter a sua sequência 🔥 e ganhar emblemas na aba Conquistas.</span></li></ol>
     </div>
   </main>
 
@@ -360,6 +466,21 @@ div.item{cursor:default} .item .ilink{display:flex;align-items:center;gap:10px;f
     <h2 class="t">Seus álbuns</h2>
     <p class="lead">Cada coleção é um fichário. Toque pra abrir.</p>
     <div class="shelf" id="shelf"></div>
+  </main>
+
+  <!-- CONQUISTAS: a sequência e os emblemas -->
+  <main id="vConq" data-view="conquistas" hidden>
+    <h2 class="t">Conquistas</h2>
+    <p class="lead">Jogue, cumpra as missões e colecione emblemas. Escolha um pra aparecer do lado do seu nome.</p>
+    <div id="qStreak"></div>
+    <details class="how"><summary>Como funciona a sequência 🔥</summary><ul>
+      <li>Ela sobe <b>1 por dia</b> em que você joga: uma tentativa valendo carta <b>ou um treino</b>.</li>
+      <li>O treino existe <b>todo dia</b>, até nos dias sem carta nova. Não vale carta e não gasta tentativa.</li>
+      <li>A cada <b>7 dias seguidos</b> você ganha um <b>escudo 🧊</b> (guarda até 2). Faltou um dia? O escudo cobre sozinho e a sequência continua.</li>
+      <li>A cada <b>5 dias seguidos</b>: <b>+1 tentativa</b> naquele dia.</li>
+    </ul></details>
+    <div id="qMis"></div>
+    <div id="qList"></div>
   </main>
 
   <!-- COMUNIDADE -->
@@ -379,13 +500,14 @@ div.item{cursor:default} .item .ilink{display:flex;align-items:center;gap:10px;f
       <p style="text-align:center;margin-top:12px">Já tem conta? <button class="linkbtn" id="pLogin">Entrar</button></p>
     </div>
     <div id="pBox" hidden>
-      <div class="phead"><img class="pava" id="pAva" alt=""><div class="pname"><h2 id="pName"></h2><div class="xp"><div class="bar"><i id="pXpBar"></i></div><small><span id="pLvl"></span><span id="pXp"></span></small></div></div></div>
+      <div class="phead"><img class="pava" id="pAva" alt=""><div class="pname"><h2 id="pName"></h2><div class="ptag" id="pTag"></div><div class="xp"><div class="bar"><i id="pXpBar"></i></div><small><span id="pLvl"></span><span id="pXp"></span></small></div></div></div>
       <div class="soc" id="pSoc"></div>
+      <div class="erow" id="pEmb"></div>
       <p class="pbio" id="pBio"></p>
       <div class="prow" id="pActs"></div>
       <div class="panel lockp" id="pLock" hidden></div>
       <div id="pMain">
-      <div class="stats"><div><b id="sCards">0</b><small>cartas</small></div><div><b id="sHolo">0</b><small>holo</small></div><div><b id="sBest">—</b><small>melhor ms</small></div><div><b id="sStreak">0</b><small>dias seguidos</small></div></div>
+      <div class="stats"><div><b id="sCards">0</b><small>cartas</small></div><div><b id="sHolo">0</b><small>holo</small></div><div><b id="sBest">—</b><small>melhor ms</small></div><div><b id="sEmb">0</b><small>emblemas</small></div></div>
       <h3 class="s">Destaques</h3>
       <div class="feat" id="pFeat"></div>
       <h3 class="s">Inventário</h3>
@@ -500,22 +622,31 @@ div.item{cursor:default} .item .ilink{display:flex;align-items:center;gap:10px;f
   </div>
 </div>
 
+<div class="modal" id="embm" hidden role="dialog" aria-modal="true" aria-labelledby="ebName">
+  <div class="msheet">
+    <div class="mhead"><h2 class="tl" id="ebTier">Emblema</h2><button class="x" id="ebClose" aria-label="Fechar">✕</button></div>
+    <div class="ebig" id="ebBody"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast" hidden role="status"></div>
 
 <nav class="nav" id="nav" aria-label="Abas">
   <a href="#hoje" data-v="hoje"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg>Hoje</a>
   <a href="#albuns" data-v="albuns"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>Álbuns</a>
+  <a href="#conquistas" data-v="conquistas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v4.5a5 5 0 0 1-10 0z"/><path d="M7 5.5H4.5a2.5 2.5 0 0 0 2.6 4M17 5.5h2.5a2.5 2.5 0 0 1-2.6 4M12 13.5V17M8.5 20h7"/></svg>Conquistas</a>
   <a href="#comunidade" data-v="comunidade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .6 3.2 2.2 3.7 5"/></svg>Comunidade</a>
   <a href="#perfil" data-v="perfil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Perfil</a>
 </nav>
 
-<script src="js/supabase.js?v=202611301916"></script>
-<script src="js/config.js?v=202611301916"></script>
-<script src="js/game.js?v=202611301916"></script>
-<script src="js/audio.js?v=202611301916"></script>
-<script src="js/eps.js?v=202611301916"></script>
-<script src="js/avatar.js?v=202611301916"></script>
-<script src="js/api.js?v=202611301916"></script>
-<script src="js/app.js?v=202611301916"></script>
+<script src="js/supabase.js?v=202611302348"></script>
+<script src="js/config.js?v=202611302348"></script>
+<script src="js/game.js?v=202611302348"></script>
+<script src="js/audio.js?v=202611302348"></script>
+<script src="js/eps.js?v=202611302348"></script>
+<script src="js/avatar.js?v=202611302348"></script>
+<script src="js/emblems.js?v=202611302348"></script>
+<script src="js/api.js?v=202611302348"></script>
+<script src="js/app.js?v=202611302348"></script>
 </body>
 </html>

@@ -5,6 +5,7 @@
 --
 -- Regras do jogo que ficam AQUI no servidor (o celular não consegue burlar):
 --   · 3 tentativas por dia (horário de Brasília) + 1 extra no dia em que a sequência fecha 5 dias
+--   · a sequência 🔥 (tentativa ou treino contam), os escudos 🧊 e o recorde
 --   · a tiragem de cada carta: quando as cópias acabam, acabou
 --   · o número da cópia, o dono, holo (erro de até 5 ms) e o "descoberta por" (cópia nº 001)
 --   · XP e nível
@@ -82,6 +83,10 @@ alter table public.profiles add column if not exists privacy text not null defau
 alter table public.profiles drop constraint if exists profiles_privacy_check;
 alter table public.profiles add constraint profiles_privacy_check check (privacy in ('publico', 'amigos', 'privado'));
 alter table public.profiles add column if not exists badge text;   -- 'criador': selo de verificado, boneco exclusivo, fora do ranking
+-- sequência: o recorde (vale pros emblemas) e os escudos (até 2; cada um cobre 1 dia sem jogar)
+alter table public.profiles add column if not exists best_streak int not null default 0;
+alter table public.profiles add column if not exists shields int not null default 0;
+update public.profiles set best_streak = streak where best_streak < streak;
 
 -- seguir (como no Instagram). Amigos = um segue o outro.
 create table if not exists public.follows (
@@ -207,6 +212,46 @@ language sql security definer set search_path = public as $$
 $$;
 revoke execute on function public.set_collection_start(text, timestamptz) from public, anon, authenticated;
 
+-- ------------------------------------------------------------------ a sequência 🔥 (como no Duolingo)
+-- Conta 1 dia sempre que a pessoa joga: uma tentativa valendo carta OU o treino (que existe todo dia, até sem carta nova).
+-- A cada 7 dias seguidos ganha 1 escudo 🧊 (até 2). Faltou um dia? O escudo cobre sozinho e a sequência continua.
+-- A cada 5 dias seguidos: +1 tentativa naquele dia.
+-- a sequência que vale agora (quem ainda não jogou hoje continua com ela se jogou ontem ou se os escudos cobrem os dias que faltou)
+create or replace function public.pnz_streak_now(p_streak int, p_last date, p_shields int) returns int
+language sql stable as $$
+  select case when p_last is not null and p_last >= public.pnz_today() - 1 - greatest(coalesce(p_shields, 0), 0) then coalesce(p_streak, 0) else 0 end
+$$;
+-- primeiro jogo do dia: sobe a sequência, gasta escudo se faltou dia, ganha escudo a cada 7, +10 XP
+create or replace function public.pnz_touch_day(p_uid uuid) returns json
+language plpgsql security definer set search_path = public as $$
+declare p public.profiles; d date := public.pnz_today(); miss int; used_sh int := 0; got_sh boolean := false; bonus boolean := false;
+begin
+  select * into p from public.profiles where id = p_uid for update;
+  if not found then return null; end if;
+  if p.last_day is not distinct from d then
+    return json_build_object('streak', p.streak, 'shields', p.shields, 'best', p.best_streak, 'first', false, 'bonus', false, 'shield_used', 0, 'shield_got', false); end if;
+  miss := case when p.last_day is null then null else d - p.last_day - 1 end;
+  if miss is null then p.streak := 1;
+  elsif miss <= 0 then p.streak := p.streak + 1;
+  elsif miss <= p.shields then p.shields := p.shields - miss; used_sh := miss; p.streak := p.streak + 1;
+  else p.streak := 1; end if;
+  if p.streak % 7 = 0 and p.shields < 2 then p.shields := p.shields + 1; got_sh := true; end if;
+  bonus := p.streak % 5 = 0;
+  update public.profiles set streak = p.streak, last_day = d, shields = p.shields, best_streak = greatest(best_streak, p.streak), xp = xp + 10,
+    bonus_day = case when bonus then d else bonus_day end where id = p_uid returning * into p;
+  return json_build_object('streak', p.streak, 'shields', p.shields, 'best', p.best_streak, 'first', true, 'bonus', bonus, 'shield_used', used_sh, 'shield_got', got_sh);
+end $$;
+revoke execute on function public.pnz_touch_day(uuid) from public, anon, authenticated;
+-- o treino (não vale carta) também conta pra sequência
+create or replace function public.practice_done() returns json
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); t json;
+begin
+  if uid is null then return json_build_object('erro', 'login'); end if;
+  t := public.pnz_touch_day(uid);
+  return coalesce(t, json_build_object('erro', 'login'));
+end $$;
+
 -- ------------------------------------------------------------------ o meu dia: tentativas que sobram e a sequência
 create or replace function public.my_day() returns json
 language plpgsql stable security definer set search_path = public as $$
@@ -218,33 +263,29 @@ begin
   select count(*) into used from public.attempts where user_id = uid and day = d;
   lim := 3 + case when p.bonus_day = d then 1 else 0 end;
   return json_build_object('left', greatest(0, lim - used), 'limit', lim, 'used', used,
-    'streak', case when p.last_day >= d - 1 then p.streak else 0 end, 'today', d);
+    'streak', public.pnz_streak_now(p.streak, p.last_day, p.shields), 'played', p.last_day = d, 'shields', p.shields, 'best', greatest(p.best_streak, p.streak), 'today', d);
 end $$;
 
 -- ------------------------------------------------------------------ começar uma tentativa (gasta 1 das do dia)
 create or replace function public.start_attempt(p_card text) returns json
 language plpgsql security definer set search_path = public as $$
-declare uid uuid := auth.uid(); c public.cards; p public.profiles; d date := public.pnz_today(); used int; lim int; aid uuid; bonus boolean := false;
+declare uid uuid := auth.uid(); c public.cards; p public.profiles; d date := public.pnz_today(); used int; lim int; aid uuid; t json;
 begin
   if uid is null then return json_build_object('erro', 'login'); end if;
   select * into c from public.cards where id = p_card;
   if not found or c.release_at is null or c.release_at > now() then return json_build_object('erro', 'indisponivel'); end if;
   if c.ends_at is not null and now() > c.ends_at then return json_build_object('erro', 'encerrada'); end if;
   if c.issued >= c.tiragem and not exists (select 1 from public.copies where owner = uid and card_id = c.id) then return json_build_object('erro', 'esgotada'); end if;
-  select * into p from public.profiles where id = uid for update;
-  if not found then return json_build_object('erro', 'login'); end if;
-  -- a sequência conta no primeiro jogo do dia; a cada 5 dias seguidos, +1 tentativa hoje
-  if p.last_day is distinct from d then
-    p.streak := case when p.last_day = d - 1 then p.streak + 1 else 1 end;
-    bonus := p.streak % 5 = 0;
-    update public.profiles set streak = p.streak, last_day = d, xp = xp + 10,
-      bonus_day = case when bonus then d else bonus_day end where id = uid returning * into p;
-  end if;
+  -- a sequência conta no primeiro jogo do dia (ver pnz_touch_day)
+  t := public.pnz_touch_day(uid);
+  if t is null then return json_build_object('erro', 'login'); end if;
+  select * into p from public.profiles where id = uid;
   select count(*) into used from public.attempts where user_id = uid and day = d;
   lim := 3 + case when p.bonus_day = d then 1 else 0 end;
   if used >= lim then return json_build_object('erro', 'sem_tentativas', 'left', 0); end if;
   insert into public.attempts (user_id, card_id, day) values (uid, c.id, d) returning id into aid;
-  return json_build_object('id', aid, 'left', lim - used - 1, 'streak', p.streak, 'bonus', bonus);
+  return json_build_object('id', aid, 'left', lim - used - 1, 'streak', p.streak, 'bonus', (t->>'bonus')::boolean,
+    'shields', p.shields, 'shield_used', (t->>'shield_used')::int, 'shield_got', (t->>'shield_got')::boolean, 'first', (t->>'first')::boolean);
 end $$;
 
 -- ------------------------------------------------------------------ terminar a tentativa: confere, entrega a cópia, dá XP
@@ -327,7 +368,12 @@ language sql stable security definer set search_path = public as $$
     'level', public.pnz_level(s.xp), 'since', s.created_at, 'locked', not s.vis,
     'followers', s.seguidores, 'following', s.seguindo, 'i_follow', s.eu_sigo, 'follows_me', s.me_segue,
     'featured', case when s.vis then s.featured else '{}'::text[] end, 'xp', case when s.vis then s.xp else 0 end,
-    'streak', case when s.vis and s.last_day >= public.pnz_today() - 1 then s.streak else 0 end,
+    -- a sequência aparece pra todo mundo (como no Duolingo); o resto (tentativas, curtidas) só pra quem vê as cartas
+    'streak', public.pnz_streak_now(s.streak, s.last_day, s.shields), 'played_today', coalesce(s.last_day = public.pnz_today(), false),
+    'best_streak', greatest(s.best_streak, public.pnz_streak_now(s.streak, s.last_day, s.shields)),
+    'shields', case when s.id = auth.uid() then s.shields else null end,
+    'tries', case when s.vis then (select count(*) from public.attempts a where a.user_id = s.id and a.finished_at is not null) else 0 end,
+    'likes_in', case when s.vis then (select count(*) from public.likes l join public.copies c on c.id = l.copy_id where c.owner = s.id) else 0 end,
     'copies', case when not s.vis then '[]'::json else coalesce((select json_agg(json_build_object('card_id', c.card_id, 'copy_no', c.copy_no, 'holo', c.holo, 'best_ms', c.best_ms,
         'at', case when c.copy_no = 0 then greatest(c.created_at, v.vis) else c.created_at end) order by c.card_id)
       from public.copies c join public.cards k on k.id = c.card_id
@@ -338,12 +384,15 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 drop function if exists public.feed(int);
+-- (a lista de colunas mudou: ganhou a sequência de cada jogador)
+drop function if exists public.feed(int, text);
 create or replace function public.feed(p_limit int default 30, p_scope text default 'todos')
-returns table (copy_id bigint, username text, avatar jsonb, badge text, card_id text, copy_no int, holo boolean, best_ms int, created_at timestamptz, likes bigint, liked boolean)
+returns table (copy_id bigint, username text, avatar jsonb, badge text, card_id text, copy_no int, holo boolean, best_ms int, created_at timestamptz, likes bigint, liked boolean, streak int)
 language sql stable security definer set search_path = public as $$
   select c.id, p.username, p.avatar, p.badge, c.card_id, c.copy_no, c.holo, c.best_ms, c.created_at,
     (select count(*) from public.likes l where l.copy_id = c.id),
-    exists (select 1 from public.likes l where l.copy_id = c.id and l.user_id = auth.uid())
+    exists (select 1 from public.likes l where l.copy_id = c.id and l.user_id = auth.uid()),
+    public.pnz_streak_now(p.streak, p.last_day, p.shields)
   from public.copies c join public.profiles p on p.id = c.owner
   where c.copy_no > 0 and case when p_scope = 'seguindo'
     then (p.id = auth.uid() or exists (select 1 from public.follows f where f.follower = auth.uid() and f.followee = p.id)) and public.pnz_can_see(auth.uid(), p.id)
@@ -351,9 +400,10 @@ language sql stable security definer set search_path = public as $$
   order by c.created_at desc limit least(greatest(p_limit, 1), 100)
 $$;
 
-create or replace function public.ranking(p_limit int default 50) returns table (username text, avatar jsonb, xp int, level int, cards bigint, holos bigint)
+drop function if exists public.ranking(int);
+create or replace function public.ranking(p_limit int default 50) returns table (username text, avatar jsonb, xp int, level int, cards bigint, holos bigint, streak int)
 language sql stable security definer set search_path = public as $$
-  select p.username, p.avatar, p.xp, public.pnz_level(p.xp), count(c.id), count(c.id) filter (where c.holo)
+  select p.username, p.avatar, p.xp, public.pnz_level(p.xp), count(c.id), count(c.id) filter (where c.holo), public.pnz_streak_now(p.streak, p.last_day, p.shields)
   from public.profiles p left join public.copies c on c.owner = p.id and c.copy_no > 0
   where p.badge is null and p.privacy = 'publico'
   group by p.id order by p.xp desc, count(c.id) desc, p.created_at limit least(greatest(p_limit, 1), 100)
@@ -458,9 +508,10 @@ revoke select on public.profiles, public.copies from anon;
 grant select on public.attempts to authenticated;
 grant execute on function public.login_email(text, text), public.username_free(text), public.player(text), public.feed(int, text), public.follow_list(text, text), public.ranking(int), public.search_players(text), public.discoverers(), public.pnz_level(int), public.pnz_today() to anon, authenticated;
 grant execute on function public.my_day(), public.start_attempt(text), public.finish_attempt(uuid, int), public.update_profile(text, jsonb, text[]),
-  public.follow(text, boolean), public.toggle_like(bigint), public.set_privacy(text) to authenticated;
+  public.follow(text, boolean), public.toggle_like(bigint), public.set_privacy(text), public.practice_done() to authenticated;
 revoke execute on function public.my_day(), public.start_attempt(text), public.finish_attempt(uuid, int), public.update_profile(text, jsonb, text[]),
-  public.follow(text, boolean), public.toggle_like(bigint), public.set_privacy(text) from anon;
+  public.follow(text, boolean), public.toggle_like(bigint), public.set_privacy(text), public.practice_done() from anon;
+grant execute on function public.pnz_streak_now(int, date, int) to anon, authenticated;
 
 -- ------------------------------------------------------------------ dados: a coleção e as cartas (gerado a partir do eps.js do estúdio)
 insert into public.collections (id, num, nome, starts_at) values

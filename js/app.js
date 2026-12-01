@@ -6,7 +6,7 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&am
 const WIN = [60, 50, 40, 30, 22, 15], SEC = PAU_SECRETAS.ban, ALL = PAU_EPS.concat([SEC]);
 const E = id => ALL.find(e => e.id === id);
 const ST = {user: null, me: null, day: null, cat: {}, firsts: {}, other: null, view: 'hoje', feedTab: 'seg', invF: 'todas'};
-const VIEWS = {hoje: 'vHoje', albuns: 'vAlbuns', comunidade: 'vComu', perfil: 'vPerfil'};
+const VIEWS = {hoje: 'vHoje', albuns: 'vAlbuns', conquistas: 'vConq', comunidade: 'vComu', perfil: 'vPerfil'};
 
 // ---------------------------------------------------------------- as cartas: datas e cópias vêm do servidor
 const relAt = e => { const c = ST.cat[e.id]; if (c) return c.release_at ? Date.parse(c.release_at) : null; return e.tipo === 'secreta' ? null : Date.parse(e.lanc); };
@@ -34,6 +34,12 @@ const isCri = p => !!(p && (p.badge === 'criador' || (p.avatar && p.avatar.x ===
 const VB_PTS = Array.from({length: 32}, (_, i) => { const a = -Math.PI/2 + i*Math.PI/16, r = i % 2 ? 9.6 : 11.6; return (12 + r*Math.cos(a)).toFixed(2) + ',' + (12 + r*Math.sin(a)).toFixed(2); }).join(' ');
 const vb = p => isCri(p) ? '<svg class="vb" viewBox="0 0 24 24" role="img" aria-label="verificado"><polygon points="' + VB_PTS + '" fill="#FFD21E" stroke="#07040F" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.4 12.4l3.1 3.1 6.1-6.6" fill="none" stroke="#07040F" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '';
 const profileURL = u => location.origin + '/' + encodeURIComponent(u);
+// emblema principal (pequeno) e foguinho da sequência ao lado do nome, nas listas
+const embMini = r => { const b = pnzMainEmb(r); return b ? pnzEmbHTML(b, 'xs') : ''; };
+const flameMini = n => n > 0 ? pnzFlameHTML(n, true) : '';
+// a minha sequência: o servidor diz se já joguei hoje (banco antigo: não diz, aí mostra aceso)
+const myStreak = () => ST.day && ST.day.streak != null ? ST.day.streak : ST.me ? ST.me.streak || 0 : 0;
+const myPlayed = () => ST.day && ST.day.played != null ? !!ST.day.played : ST.me && ST.me.played_today != null ? !!ST.me.played_today : true;
 const hh = d => String(d.getHours()).padStart(2, '0') + 'h' + (d.getMinutes() ? String(d.getMinutes()).padStart(2, '0') : '');
 function when(t){ const d = new Date(t), n = new Date(), tm = new Date(n); tm.setDate(n.getDate() + 1); const same = (a, b) => a.toDateString() === b.toDateString();
   return same(d, n) ? 'hoje às ' + hh(d) : same(d, tm) ? 'amanhã às ' + hh(d) : String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' às ' + hh(d); }
@@ -69,25 +75,31 @@ function go(h){ if (location.hash === h) route(); else location.hash = h; }
 function showView(v){ ST.view = v; Object.entries(VIEWS).forEach(([k, id]) => $('#' + id).hidden = k !== v);
   const other = v === 'perfil' && ST.other && !(ST.user && ST.other === ST.user.username);
   document.querySelectorAll('#nav a').forEach(a => { if (a.dataset.v === v && !other) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }); }
-function route(){ const h = decodeURIComponent(location.hash.replace(/^#\/?/, '')); $('#auth').hidden = true; $('#edit').hidden = true;
+function route(){ const h = decodeURIComponent(location.hash.replace(/^#\/?/, '')); $('#auth').hidden = true; $('#edit').hidden = true; $('#embm').hidden = true;
   if (h.startsWith('album/')){ const [, col, who] = h.split('/'); if (!['albuns', 'perfil'].includes(ST.view)){ showView('albuns'); renderAlbuns(); } openBinder(col, who || null); return; }
   closeBinder();
   if (h === 'entrar' || h === 'criar'){ if ($('#game').hidden){ showView(ST.view); render(ST.view); } openAuth(h); return; }
   if (h.startsWith('u/')){ ST.other = h.slice(2).toLowerCase(); showView('perfil'); renderPerfil(); window.scrollTo(0, 0); return; }
   ST.other = null; const v = VIEWS[h] ? h : 'hoje'; showView(v); render(v); window.scrollTo(0, 0); }
-function render(v){ renderWho(); if (v === 'hoje') renderHoje(); else if (v === 'albuns') renderAlbuns(); else if (v === 'comunidade') renderComu(); else if (v === 'perfil') renderPerfil(); }
+function render(v){ renderWho(); if (v === 'hoje') renderHoje(); else if (v === 'albuns') renderAlbuns(); else if (v === 'conquistas') renderConq(); else if (v === 'comunidade') renderComu(); else if (v === 'perfil') renderPerfil(); }
 window.addEventListener('hashchange', route);
 
 // ---------------------------------------------------------------- topo: tentativas + seu boneco (ou "Entrar")
 function renderWho(){ const w = $('#who');
   if (!ST.user){ w.innerHTML = '<a class="btn sm" href="#entrar">Entrar</a>'; return; }
   const n = triesLeft(), me = ST.me || ST.user;
-  w.innerHTML = '<span class="dots" aria-hidden="true">' + [0, 1, 2].map(i => '<i class="' + (i < Math.min(n, 3) ? 'on' : '') + '"></i>').join('') + '</span><b>' + n + '</b>' + (n === 1 ? ' tentativa' : ' tentativas') +
+  const s = myStreak();
+  w.innerHTML = '<span class="dots" aria-hidden="true">' + [0, 1, 2].map(i => '<i class="' + (i < Math.min(n, 3) ? 'on' : '') + '"></i>').join('') + '</span><b>' + n + '</b><span class="tw">' + (n === 1 ? ' tentativa' : ' tentativas') + '</span>' +
+    '<a class="wf" href="#conquistas" aria-label="Sequência: ' + s + (s === 1 ? ' dia' : ' dias') + '">' + pnzFlameHTML(s, myPlayed()) + '</a>' +
     '<a class="mini" href="#perfil" aria-label="Seu perfil"><img alt="" src="' + avURL(me) + '"></a>'; }
 
 // ---------------------------------------------------------------- HOJE
-function renderHoje(){ const d = todayCard(), nx = nextCard(), hc = $('#hCard'), b = $('#hPlay');
-  $('#hHow').hidden = !!ST.user && !!ST.me && ST.me.copies.length > 0;
+// a faixa da sequência na Hoje (leva pra aba Conquistas)
+function renderHStreak(){ const h = $('#hStreak'); if (!ST.user){ h.hidden = true; return; } const s = myStreak(), on = myPlayed(); h.hidden = false;
+  h.innerHTML = '<a href="#conquistas" class="' + (s && !on ? 'warn' : '') + '">' + pnzFlameHTML(s, on) + '<span>' + (s && on ? 'Sequência de <b>' + s + (s === 1 ? ' dia' : ' dias') + '</b> · hoje já conta ✓'
+    : s ? '<b>' + s + (s === 1 ? ' dia' : ' dias') + '</b> seguidos · jogue hoje pra não perder' : 'Jogue hoje e comece sua sequência') + '</span></a>'; }
+function renderHoje(){ const d = todayCard(), nx = nextCard(), hc = $('#hCard'), b = $('#hPlay'), tr = $('#hTrain');
+  $('#hHow').hidden = !!ST.user && !!ST.me && ST.me.copies.length > 0; tr.hidden = true; renderHStreak();
   if (!d){ const f = PAU_EPS[0]; $('#hEye').textContent = 'A primeira carta';
     hc.innerHTML = '<span class="slot0" style="width:100%;aspect-ratio:864/1194"><b>Nº 001</b><small>sai ' + (relAt(f) ? when(relAt(f)) : 'em breve') + '</small></span>'; hc.onclick = null;
     $('#hDisc').innerHTML = ''; $('#hTitle').textContent = 'A Coleção 1 começa logo'; $('#hChips').innerHTML = '<span class="chip hot">1ª edição · tiragem limitada</span><span class="chip">' + PAU_EPS.length + ' cartas</span>';
@@ -103,7 +115,9 @@ function renderHoje(){ const d = todayCard(), nx = nextCard(), hc = $('#hCard'),
     (d.relampago && endAt(d) ? '<span class="chip zap">⚡ some em ' + left(endAt(d)) + '</span>' : d.tipo === 'evento' && endAt(d) ? '<span class="chip zap">🎄 até ' + dm(endAt(d) - 1) + '</span>' : d.tipo === 'especial' ? '<span class="chip zap">✨ especial</span>' : '');
   const trq = pauTimes(d).D.tricks; if (trq.length) $('#hChips').innerHTML += '<span class="chip">⚠️ ' + trq.map(pauTitleCase).join(' + ') + '</span>';
   const n = triesLeft();
-  if (!ST.user){ b.disabled = false; b.textContent = 'TESTAR O DESAFIO'; b.onclick = () => openGame(d); $('#hSub').innerHTML = 'Teste grátis, sem conta. Pra pegar a carta de verdade, <a href="#criar">crie sua conta</a>: são 3 tentativas por dia e o seu nome vai impresso na carta.'; }
+  // o treino: não vale carta, não gasta tentativa, mas conta pra sequência (e existe todo dia, até sem carta nova)
+  if (ST.user){ tr.hidden = false; tr.textContent = myPlayed() && myStreak() ? 'Treinar (não gasta tentativa)' : 'Treinar · vale pra sua sequência 🔥'; tr.onclick = () => openGame(d, true); }
+  if (!ST.user){ b.disabled = false; b.textContent = 'TREINAR'; b.onclick = () => openGame(d, true); $('#hSub').innerHTML = 'Treine aqui sem conta. Pra pegar a carta de verdade, <a href="#criar">crie sua conta</a>: são 3 tentativas por dia e o seu nome vai impresso na carta.'; }
   else if (!lc && !mine){ b.disabled = true; b.textContent = 'ESGOTADA'; $('#hSub').textContent = 'Todas as ' + tir(d) + ' cópias já têm dono. Fica de olho na próxima.'; }
   else if (mine && mine.copy_no === 0){ b.disabled = true; b.textContent = 'CÓPIA DO CRIADOR'; $('#hSub').textContent = 'Essa é sua: cópia do criador, holográfica, 0 ms. Fora da tiragem: as ' + tir(d) + ' cópias ficam pros jogadores.'; }
   else if (!n){ b.disabled = true; b.textContent = 'VOLTE AMANHÃ'; $('#hSub').textContent = 'Suas tentativas de hoje acabaram. Amanhã tem mais 3.'; }
@@ -155,11 +169,50 @@ const bturn = d => { const el = $('#bPages'); el.scrollTo({left: (bpg() + d)*el.
 $('#bPrev').onclick = () => bturn(-1); $('#bNext').onclick = () => bturn(1);
 document.addEventListener('keydown', ev => { if ($('#binder').hidden || !$('#viewer').hidden) return; if (ev.key === 'ArrowRight') bturn(1); else if (ev.key === 'ArrowLeft') bturn(-1); else if (ev.key === 'Escape') $('#bBack').click(); });
 
+// ---------------------------------------------------------------- CONQUISTAS: a sequência, as missões e os emblemas
+const SHIELD = on => '<svg viewBox="0 0 24 24" class="' + (on ? '' : 'no') + '" aria-hidden="true">' + PNZ_GLY.shield + '</svg>';
+function renderConq(){ const p = ST.user ? ST.me : null, list = pnzEmblems(p || {}), cri = !!(p && isCri(p));
+  // a sequência
+  const n = p ? myStreak() : 0, on = p ? myPlayed() : false, best = Math.max(n, (ST.day && ST.day.best) || (p && p.best_streak) || 0);
+  const sh = ST.day && ST.day.shields != null ? ST.day.shields : p && p.shields != null ? p.shields : null;
+  $('#qStreak').innerHTML = '<div class="streak' + (n && on ? '' : ' cold') + '">' + pnzFlameHTML(n, n && on) + '<div class="st"><h4>' + (n ? n + (n === 1 ? ' dia seguido' : ' dias seguidos') : 'Sua sequência') + '</h4>' +
+    '<p>' + (!p ? 'Crie sua conta e jogue pra começar a sua sequência.' : on && n ? 'Hoje já conta ✓ Volte amanhã pra ir pra <b>' + (n + 1) + '</b>.' : n ? 'Jogue hoje (uma tentativa ou um treino) pra não perder.' : 'Jogue hoje (uma tentativa ou um treino) e comece.') +
+    (best > 1 ? ' Recorde: <b>' + best + '</b>.' : '') + '</p>' +
+    (sh != null ? '<div class="shl">' + SHIELD(sh >= 1) + SHIELD(sh >= 2) + '<span>' + sh + (sh === 1 ? ' escudo' : ' escudos') + ' · ganha 1 a cada 7 dias</span></div>' : '') + '</div></div>' +
+    (!p ? '<p style="text-align:center;margin:0 0 6px"><a class="btn sm" href="#criar">Criar conta</a> <a class="btn sm" href="#entrar">Entrar</a></p>' : '');
+  // as próximas missões: as que estão mais perto de sair
+  const now = Date.now(), open = list.filter(b => !b.ok && !b.only && !(b.ate && now >= b.ate)).sort((a, b) => b.cur/b.max - a.cur/a.max || (a.tier - b.tier));
+  $('#qMis').innerHTML = '<h3 class="s">Missões</h3>' + (open.length ? open.slice(0, 3).map(b => '<button class="mis" data-id="' + b.id + '">' + pnzEmbHTML(b, 'sm', true) + '<span class="tx"><b>' + esc(b.nome) + '</b><small>' + esc(b.desc) + '</small>' +
+    '<span class="bar" style="display:block"><i style="width:' + Math.round(100*b.cur/b.max) + '%"></i></span></span><span class="pc">' + b.cur + '/' + b.max + '</span></button>').join('') : '<p class="empty">Você completou todas as missões. Lenda.</p>');
+  // todos os emblemas, por grupo
+  const mine = p ? pnzMainEmb(p, list) : null, shown = list.filter(b => !b.only || b.ok), got = shown.filter(b => b.ok).length;
+  $('#qList').innerHTML = '<div class="qsum"><b>' + got + ' de ' + shown.length + ' emblemas</b><span>toque pra ver como ganhar</span></div><span class="bar" style="display:block"><i style="width:' + Math.round(100*got/Math.max(1, shown.length)) + '%"></i></span>' +
+    PNZ_GRUPOS.map(([g, nome]) => { const bs = list.filter(b => b.grp === g && (!b.only || b.ok || g === 'exc')); if (!bs.length) return '';
+      return '<h3 class="s">' + nome + '</h3><div class="egrid">' + bs.map(b => { const closed = b.ate && now >= b.ate && !b.ok;
+        return '<button class="eitem' + (b.ok ? ' ok' : '') + (mine && mine.id === b.id ? ' main' : '') + '" data-id="' + b.id + '">' + pnzEmbHTML(b, 'md', !b.ok) + '<b>' + esc(b.nome) + '</b>' +
+          (b.ok ? '<small class="tl t' + b.tier + '">' + PNZ_TIERS[b.tier] + '</small>' : b.only ? '<small>exclusivo</small>' : closed ? '<small>encerrado</small>' : '<small>' + b.cur + '/' + b.max + '</small>' + (b.max > 1 ? '<span class="bar" style="display:block"><i style="width:' + Math.round(100*b.cur/b.max) + '%"></i></span>' : '')) + '</button>'; }).join('') + '</div>'; }).join('');
+  document.querySelectorAll('#qMis .mis, #qList .eitem').forEach(b => b.onclick = () => openEmb(b.dataset.id, p || {}, !!p)); }
+// o detalhe do emblema: como ganhar, progresso e "usar do lado do nome"
+function openEmb(id, p, own){ const list = pnzEmblems(p), b = list.find(x => x.id === id); if (!b) return;
+  const main = own ? pnzMainEmb(p, list) : null, isMain = !!(main && main.id === b.id), closed = b.ate && Date.now() >= b.ate && !b.ok;
+  $('#ebTier').className = 'tl t' + b.tier; $('#ebTier').textContent = b.tier === 'F' ? 'Exclusivo' : 'Emblema ' + PNZ_TIERS[b.tier];
+  $('#ebBody').innerHTML = pnzEmbHTML(b, 'lg', !b.ok) + '<h3 id="ebName">' + esc(b.nome) + '</h3><p>' + esc(b.desc) + '</p>' +
+    (b.only ? '' : '<span class="bar" style="display:block"><i style="width:' + Math.round(100*b.cur/b.max) + '%"></i></span><small>' + (b.ok ? 'Conquistado ✓' : closed ? 'Encerrado: não dá mais pra conquistar.' : b.cur + ' de ' + b.max) + '</small>') +
+    (own && b.ok ? '<div><button class="btn' + (isMain ? '' : ' fol') + '" id="ebUse">' + (isMain ? 'Tirar do lado do nome' : 'Usar do lado do meu nome') + '</button></div>' : '') +
+    (!own && b.ok && p.username ? '<small style="display:block;margin-top:10px">@' + esc(p.username) + ' tem esse emblema.</small>' : '');
+  $('#embm').hidden = false; const u = $('#ebUse'); if (u) u.onclick = () => setMainEmb(isMain ? null : b.id); }
+async function setMainEmb(id){ const p = ST.me; if (!p) return; const u = $('#ebUse'); if (u) u.disabled = true;
+  const av = Object.assign({}, p.avatar || {}); av.t = id || 'none';
+  const r = await API.saveProfile(p.bio || '', av, p.featured || []); if (u) u.disabled = false;
+  if (!r || !r.ok){ toast(PNZ_ERR[r && r.erro] || PNZ_ERR.rede); return; }
+  p.avatar = av; CACHE = {}; $('#embm').hidden = true; await loadMe(); toast(id ? 'Pronto: ' + pnzEmbById(id).nome + ' aparece do lado do seu nome.' : 'Pronto: nenhum emblema do lado do nome.'); render(ST.view); }
+$('#ebClose').onclick = () => $('#embm').hidden = true; $('#embm').addEventListener('click', ev => { if (ev.target.id === 'embm') $('#embm').hidden = true; });
+
 // ---------------------------------------------------------------- COMUNIDADE: o que está acontecendo, o ranking e a busca
 let CACHE = {};
 const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z" fill="currentColor"/></svg>';
 function feedItem(r){ const e = E(r.card_id); if (!e) return ''; const first = r.copy_no === 1;
-  return '<div class="item' + (first ? ' first' : '') + '"><a class="ilink" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, 99) + '"><span class="tx"><b>@' + esc(r.username) + '</b>' + vb(r) + ' ' +
+  return '<div class="item' + (first ? ' first' : '') + '"><a class="ilink" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, 99) + '"><span class="tx"><b>@' + esc(r.username) + '</b>' + vb(r) + embMini(r) + flameMini(r.streak) + ' ' +
     (first ? '<b style="color:var(--yellow)">descobriu</b>' : 'pegou a cópia ' + pauNum(r.copy_no) + ' de') + ' <b>' + esc(pauTitleCase(e.conq)) + '</b>' + (r.holo ? ' <i class="holo">HOLO</i>' : '') +
     '<small>' + gem(e.cat) + PAU_CNM[e.cat - 1] + (r.best_ms != null ? ' · ' + r.best_ms + ' ms' : '') + ' · ' + ago(r.created_at) + '</small></span></a><span class="th">' + tile(e, {holo: r.holo}) + '</span>' +
     (r.copy_id != null ? '<button class="like" data-id="' + r.copy_id + '" aria-pressed="' + !!r.liked + '" aria-label="Curtir">' + HEART + '<span>' + (r.likes || 0) + '</span></button>' : '') + '</div>'; }
@@ -171,7 +224,7 @@ async function renderComu(){ const L = $('#cList'); [['#cSeg', 'seg'], ['#cFeed'
   try { const rows = fresh ? CACHE[key].rows : (tab === 'rank' ? await API.ranking() : await API.feed(tab === 'seg' ? 'seguindo' : 'todos')); CACHE[key] = {t: fresh ? CACHE[key].t : Date.now(), rows}; if (ST.feedTab !== tab) return;
     if (!rows.length){ L.innerHTML = '<p class="empty">' + (tab === 'seg' ? 'Nada por aqui ainda. Siga jogadores (procure pelo nome acima ou veja a aba Todos) e as cartas que eles pegarem aparecem aqui.' : tab === 'feed' ? 'Ninguém pegou carta ainda. Seja o primeiro e o seu nome fica como "descoberta por".' : 'O ranking começa quando a primeira carta sair.') + '</p>'; return; }
     L.innerHTML = tab !== 'rank' ? rows.map(feedItem).join('')
-      : rows.map((r, i) => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><span class="pos' + (i < 3 ? ' p' + (i + 1) : '') + '">' + (i + 1) + '</span><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx"><b>@' + esc(r.username) + '</b>' + vb(r) + ' <span class="lvl">NÍV ' + r.level + '</span><small>' + r.cards + (r.cards === 1 ? ' carta' : ' cartas') + (r.holos ? ' · ' + r.holos + ' holo' : '') + '</small></span><span class="num">' + r.xp + '<small>XP</small></span></a>').join('');
+      : rows.map((r, i) => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><span class="pos' + (i < 3 ? ' p' + (i + 1) : '') + '">' + (i + 1) + '</span><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx"><b>@' + esc(r.username) + '</b>' + vb(r) + embMini(r) + flameMini(r.streak) + ' <span class="lvl">NÍV ' + r.level + '</span><small>' + r.cards + (r.cards === 1 ? ' carta' : ' cartas') + (r.holos ? ' · ' + r.holos + ' holo' : '') + '</small></span><span class="num">' + r.xp + '<small>XP</small></span></a>').join('');
   } catch(e){ L.innerHTML = '<p class="empty">' + PNZ_ERR.rede + '</p>'; } }
 // curtir (o coração do feed)
 $('#cList').addEventListener('click', async ev => { const b = ev.target.closest('.like'); if (!b) return; ev.preventDefault();
@@ -180,7 +233,7 @@ $('#cList').addEventListener('click', async ev => { const b = ev.target.closest(
   Object.values(CACHE).forEach(c => (c.rows || []).forEach(x => { if (x.copy_id === +b.dataset.id){ x.liked = r.liked; x.likes = r.likes; } })); });
 $('#cSeg').onclick = () => { ST.feedTab = 'seg'; renderComu(); }; $('#cFeed').onclick = () => { ST.feedTab = 'feed'; renderComu(); }; $('#cRank').onclick = () => { ST.feedTab = 'rank'; renderComu(); };
 $('#sForm').onsubmit = async ev => { ev.preventDefault(); const q = $('#sQ').value.trim().replace(/^@+/, '').toLowerCase(); if (q.length < 1) return; const L = $('#cList'); L.innerHTML = '<p class="empty"><span class="spin"></span></p>';
-  try { const rows = await API.search(q); L.innerHTML = rows.length ? rows.map(r => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx"><b>@' + esc(r.username) + '</b>' + vb(r) + ' <span class="lvl">NÍV ' + r.level + '</span></span><span class="num">' + r.xp + '<small>XP</small></span></a>').join('') : '<p class="empty">Ninguém com esse nome.</p>'; } catch(e){ L.innerHTML = '<p class="empty">' + PNZ_ERR.rede + '</p>'; } };
+  try { const rows = await API.search(q); L.innerHTML = rows.length ? rows.map(r => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx"><b>@' + esc(r.username) + '</b>' + vb(r) + embMini(r) + ' <span class="lvl">NÍV ' + r.level + '</span></span><span class="num">' + r.xp + '<small>XP</small></span></a>').join('') : '<p class="empty">Ninguém com esse nome.</p>'; } catch(e){ L.innerHTML = '<p class="empty">' + PNZ_ERR.rede + '</p>'; } };
 
 // ---------------------------------------------------------------- PERFIL (o seu ou de outro jogador): boneco, nível, descrição, destaques, inventário
 let SHOWN = null;
@@ -191,11 +244,21 @@ async function renderPerfil(){ const own = !ST.other || (ST.user && ST.other ===
   SHOWN = p; $('#pBox').hidden = false; $('#pOwn').hidden = !own;
   const L = p.level, x0 = pnzLevelXp(L), x1 = pnzLevelXp(L + 1);
   $('#pAva').src = avURL(p); $('#pAva').alt = 'Boneco de @' + p.username; $('#pName').innerHTML = '@' + esc(p.username) + vb(p);
+  const lock0 = !own && p.locked, embs = lock0 ? null : pnzEmblems(p), mainB = pnzMainEmb(p, embs);
+  $('#pTag').innerHTML = mainB ? '<button class="tagb" type="button" aria-label="Ver o emblema ' + esc(mainB.nome) + '">' + pnzTagHTML(mainB) + '</button>' : ''; $('#pTag').hidden = !mainB;
+  if (mainB) $('#pTag button').onclick = () => openEmb(mainB.id, p, own);
   const fr = p.i_follow && p.follows_me;
   $('#pSoc').innerHTML = '<button class="sc" data-k="seguidores"><b>' + (p.followers || 0) + '</b>' + (p.followers === 1 ? 'seguidor' : 'seguidores') + '</button><button class="sc" data-k="seguindo"><b>' + (p.following || 0) + '</b>seguindo</button>' +
-    (isCri(p) ? '<span class="pill">criador do jogo</span>' : '') + (!own && fr ? '<span class="pill fr">amigos</span>' : !own && p.follows_me ? '<span class="pill">segue você</span>' : '');
+    '<a class="scf" href="' + (own ? '#conquistas' : '#u/' + encodeURIComponent(p.username)) + '" title="Sequência: ' + (p.streak || 0) + ' dias seguidos">' + pnzFlameHTML(p.streak || 0, !own || p.played_today !== false) + '<small>' + ((p.streak || 0) === 1 ? 'dia' : 'dias') + '</small></a>' + (!own && fr ? '<span class="pill fr">amigos</span>' : !own && p.follows_me ? '<span class="pill">segue você</span>' : '');
   $('#pSoc').querySelectorAll('.sc').forEach(b => b.onclick = () => openFollowList(p.username, b.dataset.k));
   const lock = !own && p.locked; $('#pMain').hidden = lock; $('#pLock').hidden = !lock;
+  // os emblemas conquistados (os mais raros primeiro); toque pra ver
+  const ER = {F: 9}, got = embs ? embs.filter(b => b.ok).sort((a, b) => (ER[b.tier] || b.tier) - (ER[a.tier] || a.tier)) : [], pe = $('#pEmb'), MAXE = 9;
+  pe.hidden = lock || (!own && !got.length);
+  pe.innerHTML = got.slice(0, MAXE).map(b => '<button type="button" data-id="' + b.id + '" aria-label="Emblema ' + esc(b.nome) + '">' + pnzEmbHTML(b, 'sm') + '</button>').join('') + (got.length > MAXE ? '<span class="more">+' + (got.length - MAXE) + '</span>' : '') +
+    (own ? (got.length ? '' : '<span class="empty0">Nenhum emblema ainda.</span>') + '<a href="#conquistas">' + (got.length ? 'Conquistas →' : 'Ver missões →') + '</a>' : '');
+  pe.querySelectorAll('button').forEach(b => b.onclick = () => openEmb(b.dataset.id, p, own));
+  $('#sEmb').textContent = got.length;
   if (lock) $('#pLock').innerHTML = p.privacy === 'privado' ? '<b>🔒 Perfil privado</b>As cartas de @' + esc(p.username) + ' não aparecem pra ninguém.' : '<b>🔒 Só para amigos</b>As cartas de @' + esc(p.username) + ' aparecem só pra amigos. Quando vocês dois se seguirem, aparece tudo aqui.';
   $('#pLvl').innerHTML = '<span class="lvl">NÍVEL ' + L + '</span>'; $('#pXp').textContent = p.xp + ' / ' + x1 + ' XP'; $('#pXpBar').style.width = Math.round(100*(p.xp - x0)/(x1 - x0)) + '%';
   $('#pBio').textContent = p.bio || (own ? 'Sem descrição ainda. Toque em "Editar perfil".' : 'Sem descrição.'); $('#pBio').classList.toggle('none', !p.bio);
@@ -205,7 +268,7 @@ async function renderPerfil(){ const own = !ST.other || (ST.user && ST.other ===
   $('#pShare').onclick = async () => { try { if (navigator.share){ await navigator.share({title: '@' + p.username + ' no Pausa no Zero', url}); return; } } catch(e){ if (e && e.name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(url); toast('Link do perfil copiado.'); } catch(e){ toast(url, 5000); } };
   const cs = p.copies, normal = cs.filter(c => E(c.card_id) && E(c.card_id).tipo !== 'secreta'), bests = normal.map(c => c.best_ms);
-  $('#sCards').textContent = cs.length; $('#sHolo').textContent = cs.filter(c => c.holo).length; $('#sBest').textContent = bests.length ? Math.min(...bests) : '—'; $('#sStreak').textContent = p.streak || 0;
+  $('#sCards').textContent = cs.length; $('#sHolo').textContent = cs.filter(c => c.holo).length; $('#sBest').textContent = bests.length ? Math.min(...bests) : '—';
   const byId = {}; cs.forEach(c => byId[c.card_id] = c); const feat = (p.featured || []).filter(id => byId[id] && E(id)).slice(0, 3);
   $('#pFeat').innerHTML = [0, 1, 2].map(i => feat[i] ? '<button class="cardbtn" data-id="' + feat[i] + '">' + tile(E(feat[i]), {holo: byId[feat[i]].holo}) + '</button>' : (own ? '<button class="ph phb" type="button">' + (normal.length ? '<b>+</b>Toque pra<br>escolher' : 'Sua carta<br>aparece aqui') + '</button>' : '<span class="ph">—</span>')).join('');
   $('#pFeat').querySelectorAll('.cardbtn').forEach(b => b.onclick = () => openViewer(E(b.dataset.id), byId[b.dataset.id], p.username));
@@ -217,7 +280,7 @@ async function doFollow(p){ if (!ST.user){ go('#criar'); toast('Crie sua conta p
   toast(r.i_follow ? (r.follows_me ? 'Agora vocês são amigos!' : 'Seguindo @' + p.username + '.') : 'Você deixou de seguir @' + p.username + '.'); CACHE = {}; if (ST.me) loadMe(); renderPerfil(); }
 // lista de seguidores / seguindo
 async function openFollowList(name, kind){ $('#fTitle').textContent = kind === 'seguindo' ? 'Seguindo' : 'Seguidores'; const L = $('#fItems'); L.innerHTML = '<p class="empty"><span class="spin"></span></p>'; $('#flist').hidden = false;
-  try { const rows = await API.followList(name, kind); L.innerHTML = rows.length ? rows.map(r => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx"><b>@' + esc(r.username) + '</b>' + vb(r) + ' <span class="lvl">NÍV ' + r.level + '</span></span></a>').join('')
+  try { const rows = await API.followList(name, kind); L.innerHTML = rows.length ? rows.map(r => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx"><b>@' + esc(r.username) + '</b>' + vb(r) + embMini(r) + ' <span class="lvl">NÍV ' + r.level + '</span></span></a>').join('')
     : '<p class="empty">' + (SHOWN && SHOWN.locked ? 'Essa lista é privada.' : kind === 'seguindo' ? 'Não segue ninguém ainda.' : 'Ninguém segue ainda.') + '</p>'; } catch(e){ L.innerHTML = '<p class="empty">' + PNZ_ERR.rede + '</p>'; } }
 $('#fClose').onclick = () => $('#flist').hidden = true; $('#flist').addEventListener('click', ev => { if (ev.target.id === 'flist' || ev.target.closest('a.item')) $('#flist').hidden = true; });
 // quem vê o seu perfil
@@ -283,7 +346,7 @@ $('#cUserGo').onclick = async () => { const p = ST.me, b = $('#cUserGo'), n = $(
     $('#cUserMsg').innerHTML = 'Virar <b>@' + esc(n) + '</b>? Seu link passa a ser pausanozero.com.br/' + esc(n) + ' e a próxima troca só daqui a 30 dias. Toque em <b>Confirmar</b>.'; return; }
   b.disabled = true; const old = p.username;
   // o boneco padrão nasce do nome: antes de trocar, guarda o boneco de hoje pra ele não mudar
-  const av = p.avatar || {}; if (av.x !== 'criador' && ['c', 'o', 'b', 'h', 's', 'f'].some(k => !Number.isInteger(av[k]))) await API.saveProfile(p.bio || '', pnzAvatarAllowed(pnzAvatarCfg(av, old), p.level || 1), p.featured || []);
+  const av = p.avatar || {}; if (av.x !== 'criador' && ['c', 'o', 'b', 'h', 's', 'f'].some(k => !Number.isInteger(av[k]))) await API.saveProfile(p.bio || '', Object.assign(pnzAvatarAllowed(pnzAvatarCfg(av, old), p.level || 1), av.t ? {t: av.t} : {}), p.featured || []);
   const r = await API.rename(n); b.disabled = false;
   if (!r || r.erro){ ACC.confirm = null; b.textContent = 'Trocar'; accMsg('#cUserMsg', r && r.erro === 'cedo' ? 'Você já trocou este mês. A próxima troca libera em ' + ddmm(r.libera) + '.' : (PNZ_ERR[r && r.erro] || PNZ_ERR.rede), 'bad'); return; }
   if (ST.user) ST.user.username = r.username; CACHE = {}; await loadMe(); acctRender(); renderWho(); toast('Pronto! Agora você é @' + r.username + '.');
@@ -297,7 +360,7 @@ $('#cMailGo').onclick = async () => { const b = $('#cMailGo'), em = $('#cMail').
   accMsg('#cMailMsg', 'Quase lá: mandamos um link pro e-mail novo (e um aviso pro atual). A troca vale quando você abrir o link.', 'good'); };
 $('#eClose').onclick = () => $('#edit').hidden = true; $('#edit').addEventListener('click', ev => { if (ev.target.id === 'edit') $('#edit').hidden = true; });
 $('#eSave').onclick = async () => { const b = $('#eSave'); b.disabled = true; $('#eMsg').textContent = '';
-  const r = await API.saveProfile($('#eBio').value.trim().slice(0, 160), ED.cfg, ED.feat); b.disabled = false;
+  const t0 = ST.me && ST.me.avatar && ST.me.avatar.t; const r = await API.saveProfile($('#eBio').value.trim().slice(0, 160), Object.assign({}, ED.cfg, t0 ? {t: t0} : {}), ED.feat); b.disabled = false;
   if (r && r.ok){ $('#edit').hidden = true; await loadMe(); toast('Perfil salvo.'); renderWho(); renderPerfil(); } else $('#eMsg').textContent = PNZ_ERR[r && r.erro] || PNZ_ERR.rede; };
 
 // ---------------------------------------------------------------- entrar / criar conta / nova senha
@@ -349,8 +412,8 @@ function openViewer(e, c, owner){ if (!e || (!c && !released(e))) return; const 
   $('#vTitle').textContent = c ? e.conq : 'Nº ' + pauNum(e.num) + ' · ???';
   $('#vSub').textContent = c ? (owner && !mine ? '@' + owner + ' · ' : '') + (c.holo && e.tipo !== 'secreta' ? 'holográfica · ' : '') + (c.copy_no === 0 ? 'cópia do criador, fora da tiragem' : 'cópia nº ' + pauNum(c.copy_no) + ' de ' + (expired(e) ? issued(e) : tir(e))) + ' · toque pra virar'
     : expired(e) ? 'O tempo dessa carta acabou: só ' + issued(e) + ' cópias existem.' : !copiesLeft(e) ? 'Todas as cópias já têm dono.' : 'Você ainda não tem essa carta. Restam ' + copiesLeft(e) + ' cópias.';
-  const canPlay = playable(e) && (!c || (mine && c.copy_no !== 0)), b = $('#vPlay'); b.hidden = !canPlay; b.textContent = !ST.user ? 'TESTAR O DESAFIO' : mine ? 'MELHORAR MEU TEMPO' : 'FAZER O DESAFIO';
-  b.onclick = () => { closeViewer(); openGame(e); };
+  const canPlay = playable(e) && (!c || (mine && c.copy_no !== 0)), b = $('#vPlay'); b.hidden = !canPlay; b.textContent = !ST.user ? 'TREINAR' : mine ? 'MELHORAR MEU TEMPO' : 'FAZER O DESAFIO';
+  b.onclick = () => { closeViewer(); openGame(e, !ST.user); };
   $('#vShare').hidden = !mine; $('#vShare').onclick = () => shareCard(e, c, s => { $('#vSub').textContent = s; });
   VW = {e, c, flip: false}; v.hidden = false; document.body.style.overflow = 'hidden'; tilt(0.5, 0.35, true); $('#vClose').focus(); }
 function closeViewer(){ $('#viewer').hidden = true; if ($('#binder').hidden) document.body.style.overflow = ''; VW = null; }
@@ -379,12 +442,13 @@ const clock = () => rig ? rig.ctx.currentTime : performance.now()/1000;
 var PAU_NOCLIP = false;
 function frame(u){ const ep = run.ep, T = run.T; G = gx; G.setTransform(1, 0, 0, 1, 0, 0); PAU_NOCLIP = true; G.save(); G.translate(540, 960); G.scale(1.3, 1.3); G.translate(-540, -920); pauDrawScene(u, ep, T); G.restore(); PAU_NOCLIP = false;
   const vg = G.createRadialGradient(540, 960, 520, 540, 960, 1300); vg.addColorStop(0, 'rgba(20,14,38,0)'); vg.addColorStop(1, 'rgba(20,14,38,0.6)'); G.fillStyle = vg; G.fillRect(0, 0, CW, CH); }
-function openGame(ep){ if (!ep) return; closeViewer(); closeBinder(); run = {ep, T: pauTimes(ep), state: 'ready', practice: !ST.user};
+function openGame(ep, practice){ if (!ep) return; closeViewer(); closeBinder(); run = {ep, T: pauTimes(ep), state: 'ready', practice: !!practice || !ST.user, logged: !!ST.user};
   Object.values(VIEWS).forEach(id => $('#' + id).hidden = true); document.body.classList.add('playing'); $('#game').hidden = false; window.scrollTo(0, 0);
   $('#gWin').textContent = 'ERRO MÁXIMO ±' + winOf(ep) + ' ms'; $('#gTag').innerHTML = gem(ep.cat) + 'Nº ' + pauNum(ep.num) + ' · ' + PAU_CNM[ep.cat - 1]; frame(0); ready(); }
 function ready(){ if (run.practice){ $('#res').hidden = true; $('#count3').hidden = true; $('#gTries').textContent = 'TREINO'; $('#ghint').classList.remove('on'); $('#ready').hidden = false; const trq = run.T.D.tricks;
-    $('#rTitle').textContent = 'TESTE GRÁTIS'; $('#rText').textContent = 'Toque na tela no instante em que o item encostar na água.' + (trq.length ? ' Cuidado: ' + trq.map(pauTitleCase).join(' + ').toLowerCase() + '.' : '') + ' Esse é só um teste: pra valer a carta, crie sua conta.';
-    $('#rGo').hidden = false; $('#rGo').disabled = false; $('#rNote').textContent = 'não precisa de conta'; frame(0); return; }
+    $('#rTitle').textContent = 'TREINO'; $('#rText').textContent = 'Toque na tela no instante em que o item encostar na água.' + (trq.length ? ' Cuidado: ' + trq.map(pauTitleCase).join(' + ').toLowerCase() + '.' : '') +
+      (run.logged ? ' O treino não vale carta e não gasta tentativa, mas conta pra sua sequência 🔥.' : ' Isso é só um treino: pra valer a carta, crie sua conta.');
+    $('#rGo').hidden = false; $('#rGo').disabled = false; $('#rNote').textContent = run.logged ? 'não gasta tentativa' : 'não precisa de conta'; frame(0); return; }
   const n = triesLeft(); $('#res').hidden = true; $('#count3').hidden = true; dotsGame(); $('#ghint').classList.remove('on'); $('#ready').hidden = false;
   const trq = run.T.D.tricks; $('#rTitle').textContent = n ? 'PRONTO?' : 'SEM TENTATIVAS'; $('#rText').textContent = n ? 'Toque na tela no instante em que o item encostar na água.' + (trq.length ? ' Cuidado: ' + trq.map(pauTitleCase).join(' + ').toLowerCase() + '.' : '') : 'Suas tentativas de hoje acabaram. Amanhã tem mais 3.';
   $('#rGo').hidden = !n; $('#rGo').disabled = false; $('#rNote').textContent = n ? 'usa 1 das suas ' + n + (n === 1 ? ' tentativa' : ' tentativas') + ' de hoje' : ''; frame(0); }
@@ -392,7 +456,8 @@ function dotsGame(){ const n = triesLeft(); $('#gTries').textContent = n + (n ==
 $('#rGo').onclick = async () => { sndUnlock(true); if (run && run.practice){ $('#ready').hidden = true; countdown(3); return; } const b = $('#rGo'); b.disabled = true; $('#rNote').innerHTML = '<span class="spin"></span>';
   const r = await API.start(run.ep.id); b.disabled = false;
   if (!r || r.erro){ $('#rNote').textContent = PNZ_ERR[r && r.erro] || PNZ_ERR.rede; if (r && r.erro === 'sem_tentativas' && ST.day){ ST.day.left = 0; dotsGame(); renderWho(); b.hidden = true; } else if (r && ['esgotada', 'encerrada', 'indisponivel'].includes(r.erro)){ b.hidden = true; loadCatalog().catch(() => {}); } return; }
-  run.att = r.id; if (ST.day) ST.day.left = r.left; dotsGame(); renderWho(); if (r.bonus) toast('5 dias seguidos: +1 tentativa hoje!');
+  run.att = r.id; if (ST.day){ ST.day.left = r.left; ST.day.played = true; if (r.streak) ST.day.streak = r.streak; } dotsGame(); renderWho();
+  const tm = [r.shield_used ? '🧊 Seu escudo salvou a sequência!' : '', r.shield_got ? '🧊 7 dias seguidos: ganhou um escudo!' : '', r.bonus ? '🔥 5 dias seguidos: +1 tentativa hoje!' : ''].filter(Boolean); if (tm.length) toast(tm.join(' '), 4200);
   $('#ready').hidden = true; countdown(3); };
 function countdown(k){ const el = $('#count3'); el.hidden = false; el.textContent = k; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); tick(k);
   if (k > 1) setTimeout(() => countdown(k - 1), 600); else setTimeout(() => { el.hidden = true; play(); }, 600); }
@@ -408,9 +473,17 @@ async function finish(r, none){ if (!run || run.state !== 'run') return; run.sta
   $('#rCard').hidden = true; $('#rErr').hidden = true; $('#rText2').textContent = 'Conferindo com o servidor…'; $('#rXp').innerHTML = ''; ['#rAgain', '#rShare', '#rHome', '#rJoin'].forEach(s => $(s).hidden = true); $('#res').hidden = false;
   if (run.practice){ const w = winOf(ep), won = !none && Math.abs(ms) <= w, [lab, col] = none ? ['PASSOU!', 'var(--pink)'] : won ? ['CRAVOU!', 'var(--mint)'] : pauVerdict(ms);
     $('#rMs').style.color = col; $('#rLab').textContent = lab; $('#rLab').style.color = col;
-    $('#rText2').textContent = (won ? 'Se fosse pra valer, essa carta seria sua! ' : none ? 'O item caiu e você não tocou. ' : 'Pra ganhar, o erro tem que ser de até ' + w + ' ms. ') + 'Crie sua conta pra pegar a carta de verdade, com o seu nome impresso.';
     const R = 300, m = none ? R : Math.max(-R, Math.min(R, ms)); $('#rErr').hidden = !!none; $('#rZone').style.left = (50 - 50*w/R) + '%'; $('#rZone').style.width = (100*w/R) + '%'; $('#rMark').style.left = (50 + 50*m/R) + '%'; $('#rMark').style.background = won ? 'var(--mint)' : 'var(--pink)'; $('#rWinTxt').textContent = 'zona da carta ±' + w + ' ms';
-    $('#rJoin').hidden = false; $('#rAgain').hidden = false; $('#rHome').hidden = false; blip(won); if (won) confetti(false); else shake(); return; }
+    blip(won); if (won) confetti(false); else shake();
+    const said = won ? (run.logged ? 'Cravou! No desafio valendo, essa carta seria sua.' : 'Se fosse pra valer, essa carta seria sua!') : none ? 'O item caiu e você não tocou.' : 'Pra ganhar, o erro tem que ser de até ' + w + ' ms.';
+    if (!run.logged){ $('#rText2').textContent = said + ' Crie sua conta pra pegar a carta de verdade, com o seu nome impresso.'; $('#rJoin').hidden = false; $('#rAgain').hidden = false; $('#rHome').hidden = false; return; }
+    // treino de quem tem conta: conta pra sequência (o servidor sobe 1 no primeiro jogo do dia)
+    const me0 = run; let note = ''; const t = await API.practice();
+    if (t && !t.erro){ await loadMe(); renderWho();
+      note = t.first ? '🔥 Sequência: ' + t.streak + (t.streak === 1 ? ' dia!' : ' dias!') + (t.shield_used ? ' Seu escudo 🧊 cobriu o dia que faltou.' : '') + (t.shield_got ? ' Ganhou um escudo 🧊!' : '') + (t.bonus ? ' E hoje você tem +1 tentativa.' : '') : 'Sua sequência de hoje já está garantida 🔥.';
+      if (t.first) $('#rXp').innerHTML = '<span class="chip ok">+10 XP</span><span class="chip">' + pnzFlameHTML(t.streak, true) + '</span>'; }
+    if (run !== me0) return;
+    $('#rText2').textContent = said + (note ? ' ' + note : ''); $('#rAgain').hidden = false; $('#rHome').hidden = false; return; }
   const res = await API.finish(run.att, none ? 5000 : ms); run.res = res;
   if (!res || res.erro){ $('#rLab').textContent = 'SEM CONEXÃO'; $('#rLab').style.color = 'var(--pink)'; $('#rText2').textContent = 'Não deu pra confirmar com o servidor. Confira seu álbum daqui a pouco.'; $('#rHome').hidden = false; shake(); return; }
   const won = res.won, w = winOf(ep), [lab, col] = none ? ['PASSOU!', 'var(--pink)'] : won ? [res.first_holo ? 'HOLO!' : 'CRAVOU!', 'var(--mint)'] : res.sold_out ? ['ESGOTOU', 'var(--pink)'] : pauVerdict(ms);
