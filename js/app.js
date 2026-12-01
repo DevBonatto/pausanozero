@@ -337,12 +337,12 @@ async function renderPerfil(){ const own = !ST.other || (ST.user && ST.other ===
   $('#pSoc').querySelectorAll('.sc').forEach(b => b.onclick = () => openFollowList(p.username, b.dataset.k));
   const lock = !own && p.locked; $('#pMain').hidden = lock; $('#pLock').hidden = !lock;
   // a seção Emblemas: a vitrine (3), todos os emblemas ou nada (a pessoa escolhe nas Conquistas)
-  const got = embs ? embs.filter(b => b.ok) : [], gotS = got.filter(b => !b.only), vit = embs ? pnzVitrine(p, embs) : [], pe = $('#pEmb'), mode = embMode(p);
+  const got = embs ? embs.filter(b => b.ok) : [], gotS = got.filter(b => !b.only), vit = embs ? pnzVitrine(p, embs) : [], pe = $('#pEmb'), mode = !own && embMode(p) === 'v' && !vit.length ? 'a' : embMode(p);   // visitante não vê vitrine vazia: vê todos
   $('#pEmbS').hidden = lock0 || (!own && (!gotS.length || mode === 'n'));
   const pvb = b => '<button type="button" class="pv t' + b.tier + '" data-id="' + b.id + '">' + pnzEmbHTML(b, 'md') + '<b>' + esc(b.nome) + '</b><small class="tl t' + b.tier + '">' + PNZ_TIERS[b.tier] + '</small></button>';
   pe.innerHTML = mode === 'n' ? '<a class="pembh" href="#conquistas" style="display:block">Seus emblemas estão escondidos do perfil. Só você vê este aviso. Mudar →</a>'
     : mode === 'a' ? (gotS.length ? '<div class="pallg">' + gotS.slice().sort((a, b) => PNZ_TORD(b.tier) - PNZ_TORD(a.tier)).map(b => '<button type="button" data-id="' + b.id + '">' + pnzEmbHTML(b, 'md') + '<b>' + esc(b.nome) + '</b></button>').join('') + '</div>' : '<a class="pembh" href="#conquistas" style="display:block">Nenhum emblema ainda. Ver como ganhar →</a>')
-    : '<div class="pvit">' + [0, 1, 2].map(i => vit[i] ? pvb(vit[i]) : (own ? '<button type="button" class="pv empty" data-s="' + i + '"><span>+</span><small>escolher</small></button>' : '<span class="pv empty"><span>—</span></span>')).join('') + '</div>' +
+    : '<div class="pvit">' + [0, 1, 2].map(i => vit[i] ? pvb(vit[i]) : (own ? '<button type="button" class="pv empty" data-s="' + i + '"><span>+</span><small>escolher</small></button>' : '')).join('') + '</div>' +
       '<button type="button" class="pall">' + (own && !gotS.length ? 'Ver como ganhar emblemas →' : 'Todos os emblemas (' + gotS.length + ') →') + '</button>';
   pe.querySelectorAll('[data-id]').forEach(b => b.onclick = () => openEmb(b.dataset.id, p, own));
   pe.querySelectorAll('[data-s]').forEach(b => b.onclick = () => openPicker(+b.dataset.s));
