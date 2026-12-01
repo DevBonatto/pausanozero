@@ -185,9 +185,9 @@ function renderConq(){ const p = ST.user ? ST.me : null, list = pnzEmblems(p || 
   $('#qMis').innerHTML = '<h3 class="s">Missões</h3>' + (open.length ? open.slice(0, 3).map(b => '<button class="mis" data-id="' + b.id + '">' + pnzEmbHTML(b, 'sm', true) + '<span class="tx"><b>' + esc(b.nome) + '</b><small>' + esc(b.desc) + '</small>' +
     '<span class="bar" style="display:block"><i style="width:' + Math.round(100*b.cur/b.max) + '%"></i></span></span><span class="pc">' + b.cur + '/' + b.max + '</span></button>').join('') : '<p class="empty">Você completou todas as missões. Lenda.</p>');
   // todos os emblemas, por grupo
-  const mine = p ? pnzMainEmb(p, list) : null, shown = list.filter(b => !b.only || b.ok), got = shown.filter(b => b.ok).length;
+  const mine = p ? pnzMainEmb(p, list) : null, shown = list.filter(b => !b.only), got = shown.filter(b => b.ok).length;   // o Founder (exclusivo) não aparece nas Conquistas
   $('#qList').innerHTML = '<div class="qsum"><b>' + got + ' de ' + shown.length + ' emblemas</b><span>toque pra ver como ganhar</span></div><span class="bar" style="display:block"><i style="width:' + Math.round(100*got/Math.max(1, shown.length)) + '%"></i></span>' +
-    PNZ_GRUPOS.map(([g, nome]) => { const bs = list.filter(b => b.grp === g && (!b.only || b.ok || g === 'exc')); if (!bs.length) return '';
+    PNZ_GRUPOS.filter(([g]) => g !== 'exc').map(([g, nome]) => { const bs = list.filter(b => b.grp === g && !b.only); if (!bs.length) return '';
       return '<h3 class="s">' + nome + '</h3><div class="egrid">' + bs.map(b => { const closed = b.ate && now >= b.ate && !b.ok;
         return '<button class="eitem' + (b.ok ? ' ok' : '') + (mine && mine.id === b.id ? ' main' : '') + '" data-id="' + b.id + '">' + pnzEmbHTML(b, 'md', !b.ok) + '<b>' + esc(b.nome) + '</b>' +
           (b.ok ? '<small class="tl t' + b.tier + '">' + PNZ_TIERS[b.tier] + '</small>' : b.only ? '<small>exclusivo</small>' : closed ? '<small>encerrado</small>' : '<small>' + b.cur + '/' + b.max + '</small>' + (b.max > 1 ? '<span class="bar" style="display:block"><i style="width:' + Math.round(100*b.cur/b.max) + '%"></i></span>' : '')) + '</button>'; }).join('') + '</div>'; }).join('');
