@@ -86,6 +86,8 @@ alter table public.profiles add column if not exists badge text;   -- 'criador':
 -- sequência: o recorde (vale pros emblemas) e os escudos (até 2; cada um cobre 1 dia sem jogar)
 alter table public.profiles add column if not exists best_streak int not null default 0;
 alter table public.profiles add column if not exists shields int not null default 0;
+alter table public.profiles add column if not exists practices int not null default 0;      -- treinos feitos (emblema)
+alter table public.profiles add column if not exists shields_used int not null default 0;   -- vezes que o escudo salvou (emblema)
 update public.profiles set best_streak = streak where best_streak < streak;
 
 -- seguir (como no Instagram). Amigos = um segue o outro.
@@ -238,17 +240,18 @@ begin
   if p.streak % 7 = 0 and p.shields < 2 then p.shields := p.shields + 1; got_sh := true; end if;
   bonus := p.streak % 5 = 0;
   update public.profiles set streak = p.streak, last_day = d, shields = p.shields, best_streak = greatest(best_streak, p.streak), xp = xp + 10,
+    shields_used = shields_used + case when used_sh > 0 then 1 else 0 end,
     bonus_day = case when bonus then d else bonus_day end where id = p_uid returning * into p;
   return json_build_object('streak', p.streak, 'shields', p.shields, 'best', p.best_streak, 'first', true, 'bonus', bonus, 'shield_used', used_sh, 'shield_got', got_sh);
 end $$;
 revoke execute on function public.pnz_touch_day(uuid) from public, anon, authenticated;
--- o treino (não vale carta) também conta pra sequência
 create or replace function public.practice_done() returns json
 language plpgsql security definer set search_path = public as $$
 declare uid uuid := auth.uid(); t json;
 begin
   if uid is null then return json_build_object('erro', 'login'); end if;
   t := public.pnz_touch_day(uid);
+  update public.profiles set practices = practices + 1 where id = uid;
   return coalesce(t, json_build_object('erro', 'login'));
 end $$;
 
@@ -338,50 +341,68 @@ begin
 end $$;
 
 -- ------------------------------------------------------------------ editar o perfil (descrição, boneco, até 3 cartas em destaque, emblema principal)
--- a pessoa tem esse emblema? (as mesmas regras da aba Conquistas; cópias do criador, nº 000, não contam)
+-- os números de cada jogador que os emblemas usam (as cópias do criador, nº 000, não contam)
+create or replace function public.pnz_emb_stats(p_uid uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  with p as (select * from public.profiles where id = p_uid),
+  c as (select x.*, k.cat, k.tipo, k.collection_id, k.hours_live, k.release_at, k.tiragem from public.copies x join public.cards k on k.id = x.card_id where x.owner = p_uid and x.copy_no > 0),
+  n as (select * from c where tipo <> 'secreta'),
+  a as (select * from public.attempts where user_id = p_uid and finished_at is not null)
+  select jsonb_build_object(
+    'cards', (select count(*) from n), 'col1', (select count(*) from n where collection_id = 'ban'), 'secret', (select count(*) from c where tipo = 'secreta'),
+    'holo', (select count(*) from n where holo), 'zero', (select count(*) from n where best_ms = 0), 'disc', (select count(*) from n where copy_no = 1),
+    'maxcat', (select coalesce(max(cat), 0) from n), 'cats', (select count(distinct cat) from n), 'epic', (select count(*) from n where cat >= 4),
+    'zap', (select count(*) from n where hours_live is not null), 'xmas', (select count(*) from n where tipo = 'evento'),
+    'last', (select count(*) from n where copy_no = tiragem), 'c007', (select count(*) from n where copy_no = 7),
+    'hora', (select count(*) from n where release_at is not null and created_at < release_at + interval '5 minutes'),
+    'tries', (select count(*) from a), 'surg', (select count(*) from a where abs(ms) <= 1),
+    'night', (select count(*) from a where extract(hour from started_at at time zone 'America/Sao_Paulo') < 5),
+    'perfect', (select count(*) from (select day from a group by day having count(*) >= 3 and bool_and(coalesce(won, false))) d),
+    'firsttry', (select count(*) from (select distinct on (card_id) card_id, won from a order by card_id, started_at) f where f.won),
+    'best', (select greatest(best_streak, streak) from p), 'level', (select public.pnz_level(xp) from p),
+    'practices', (select practices from p), 'shields_used', (select shields_used from p),
+    'following', (select count(*) from public.follows where follower = p_uid), 'followers', (select count(*) from public.follows where followee = p_uid),
+    'friends', (select count(*) from public.follows f where f.follower = p_uid and exists (select 1 from public.follows g where g.follower = f.followee and g.followee = p_uid)),
+    'likes_in', (select count(*) from public.likes l join public.copies x on x.id = l.copy_id where x.owner = p_uid), 'likes_out', (select count(*) from public.likes where user_id = p_uid),
+    'day0', (select case when p.created_at < (select min(starts_at) from public.collections) then 1 else 0 end from p),
+    'pioneer', (select case when p.created_at < '2026-12-22 00:00:00-03'::timestamptz then 1 else 0 end from p),
+    'cri', (select case when p.badge = 'criador' then 1 else 0 end from p))
+$$;
+revoke execute on function public.pnz_emb_stats(uuid) from public, anon, authenticated;
+
+-- a tabela dos emblemas: cada um precisa de um número mínimo (é a mesma do site)
+create or replace function public.pnz_emb_def() returns table (id text, k text, n int)
+language sql immutable as $$ values
+  ('fogo3', 'best', 3), ('fogo7', 'best', 7), ('fogo14', 'best', 14), ('fogo30', 'best', 30), ('fogo60', 'best', 60), ('fogo100', 'best', 100), ('gelo', 'shields_used', 1),
+  ('primeira', 'cards', 1), ('colec5', 'cards', 5), ('colec10', 'cards', 10), ('colec15', 'cards', 15), ('banheiro', 'col1', 21), ('secreta', 'secret', 1), ('arcoiris', 'cats', 6),
+  ('holo1', 'holo', 1), ('holo5', 'holo', 5), ('holo21', 'holo', 21), ('zero', 'zero', 1), ('zero3', 'zero', 3), ('deprimeira', 'firsttry', 5), ('perfeito', 'perfect', 1),
+  ('raro', 'maxcat', 3), ('epico', 'maxcat', 4), ('lenda', 'maxcat', 5), ('mitico', 'maxcat', 6), ('trinca', 'epic', 3),
+  ('descobridor', 'disc', 1), ('desbravador', 'disc', 3), ('relampago', 'zap', 1), ('natal', 'xmas', 1), ('horah', 'hora', 1), ('pioneiro', 'pioneer', 1), ('dia0', 'day0', 1),
+  ('agente007', 'c007', 1), ('ultima', 'last', 1), ('coruja', 'night', 5), ('cirurgiao', 'surg', 5),
+  ('tent10', 'tries', 10), ('tent50', 'tries', 50), ('tent200', 'tries', 200), ('tent500', 'tries', 500), ('treino50', 'practices', 50),
+  ('nivel5', 'level', 5), ('nivel10', 'level', 10), ('nivel20', 'level', 20),
+  ('turma', 'following', 5), ('panelinha', 'friends', 3), ('curtido', 'likes_in', 10), ('coracao', 'likes_out', 50),
+  ('popular', 'followers', 10), ('influente', 'followers', 50), ('famoso', 'followers', 100), ('celebridade', 'followers', 500),
+  ('founder', 'cri', 1)
+$$;
+
+-- a pessoa tem esse emblema?
 create or replace function public.pnz_emblem_ok(p_uid uuid, p_t text) returns boolean
 language plpgsql stable security definer set search_path = public as $$
-declare p public.profiles; n int; t text := coalesce(p_t, '');
+declare d record; s jsonb;
 begin
-  if t in ('', 'none') then return true; end if;
-  select * into p from public.profiles where id = p_uid;
+  if coalesce(p_t, '') in ('', 'none') then return true; end if;
+  select * into d from public.pnz_emb_def() e where e.id = p_t;
   if not found then return false; end if;
-  if t = 'founder' then return coalesce(p.badge = 'criador', false); end if;
-  if t ~ '^fogo(3|7|14|30|100)$' then return greatest(p.best_streak, p.streak) >= substring(t from 5)::int; end if;
-  if t in ('primeira', 'colec5', 'colec10') then
-    select count(*) into n from public.copies c join public.cards k on k.id = c.card_id where c.owner = p_uid and c.copy_no > 0 and k.tipo <> 'secreta';
-    return n >= case t when 'primeira' then 1 when 'colec5' then 5 else 10 end; end if;
-  if t = 'banheiro' then
-    select count(*) into n from public.copies c join public.cards k on k.id = c.card_id where c.owner = p_uid and c.copy_no > 0 and k.tipo <> 'secreta' and k.collection_id = 'ban';
-    return n >= 21; end if;
-  if t = 'secreta' then return exists (select 1 from public.copies c join public.cards k on k.id = c.card_id where c.owner = p_uid and c.copy_no > 0 and k.tipo = 'secreta'); end if;
-  if t in ('holo1', 'holo5') then
-    select count(*) into n from public.copies c join public.cards k on k.id = c.card_id where c.owner = p_uid and c.copy_no > 0 and k.tipo <> 'secreta' and c.holo;
-    return n >= case t when 'holo1' then 1 else 5 end; end if;
-  if t = 'zero' then return exists (select 1 from public.copies c join public.cards k on k.id = c.card_id where c.owner = p_uid and c.copy_no > 0 and k.tipo <> 'secreta' and c.best_ms = 0); end if;
-  if t in ('raro', 'epico', 'lenda', 'mitico') then
-    return exists (select 1 from public.copies c join public.cards k on k.id = c.card_id where c.owner = p_uid and c.copy_no > 0 and k.tipo <> 'secreta'
-      and k.cat >= case t when 'raro' then 3 when 'epico' then 4 when 'lenda' then 5 else 6 end); end if;
-  if t = 'descobridor' then return exists (select 1 from public.copies c join public.cards k on k.id = c.card_id where c.owner = p_uid and c.copy_no = 1 and k.tipo <> 'secreta'); end if;
-  if t = 'relampago' then return exists (select 1 from public.copies c join public.cards k on k.id = c.card_id where c.owner = p_uid and c.copy_no > 0 and k.hours_live is not null); end if;
-  if t = 'natal' then return exists (select 1 from public.copies c join public.cards k on k.id = c.card_id where c.owner = p_uid and c.copy_no > 0 and k.tipo = 'evento'); end if;
-  if t = 'pioneiro' then return p.created_at < '2026-12-22 00:00:00-03'::timestamptz; end if;
-  if t in ('tent10', 'tent50', 'tent200') then
-    select count(*) into n from public.attempts a where a.user_id = p_uid and a.finished_at is not null;
-    return n >= substring(t from 5)::int; end if;
-  if t in ('nivel5', 'nivel10') then return public.pnz_level(p.xp) >= substring(t from 6)::int; end if;
-  if t = 'turma' then return (select count(*) from public.follows where follower = p_uid) >= 5; end if;
-  if t = 'popular' then return (select count(*) from public.follows where followee = p_uid) >= 10; end if;
-  if t = 'famoso' then return (select count(*) from public.follows where followee = p_uid) >= 100; end if;
-  if t = 'curtido' then return (select count(*) from public.likes l join public.copies c on c.id = l.copy_id where c.owner = p_uid) >= 10; end if;
-  return false;
+  s := public.pnz_emb_stats(p_uid);
+  return coalesce((s ->> d.k)::int, 0) >= d.n;
 end $$;
 revoke execute on function public.pnz_emblem_ok(uuid, text) from public, anon, authenticated;
 
--- salvar o perfil: emblema que a pessoa não tem é tirado (o resto salva normal)
+-- salvar o perfil: o emblema do nome (t) e a vitrine (v: até 3) só ficam se a pessoa tiver
 create or replace function public.update_profile(p_bio text, p_avatar jsonb, p_featured text[]) returns json
 language plpgsql security definer set search_path = public as $$
-declare uid uuid := auth.uid(); av jsonb := coalesce(p_avatar, '{}'::jsonb) - 'x';
+declare uid uuid := auth.uid(); av jsonb := coalesce(p_avatar, '{}'::jsonb) - 'x'; vv jsonb := '[]'::jsonb; e jsonb;
 begin
   if uid is null then return json_build_object('erro', 'login'); end if;
   if char_length(coalesce(p_bio, '')) > 160 then return json_build_object('erro', 'bio'); end if;
@@ -390,10 +411,18 @@ begin
   if exists (select 1 from unnest(coalesce(p_featured, '{}')) f where not exists (select 1 from public.copies where owner = uid and card_id = f)) then
     return json_build_object('erro', 'destaques'); end if;
   if av ? 't' and (jsonb_typeof(av -> 't') <> 'string' or not coalesce(public.pnz_emblem_ok(uid, av ->> 't'), false)) then av := av - 't'; end if;
+  if av ? 'v' then
+    if jsonb_typeof(av -> 'v') = 'array' then
+      for e in select value from jsonb_array_elements(av -> 'v') loop
+        if jsonb_typeof(e) = 'string' and e #>> '{}' <> 'none' and jsonb_array_length(vv) < 3 and not vv @> jsonb_build_array(e) and coalesce(public.pnz_emblem_ok(uid, e #>> '{}'), false) then vv := vv || jsonb_build_array(e); end if;
+      end loop;
+    end if;
+    av := jsonb_set(av, '{v}', vv);
+  end if;
   update public.profiles set bio = coalesce(p_bio, ''), featured = coalesce(p_featured, '{}'),
     avatar = case when badge = 'criador' then av || '{"x": "criador"}'::jsonb else av end
   where id = uid;
-  return json_build_object('ok', true, 'emblema', av ->> 't');
+  return json_build_object('ok', true, 'emblema', av ->> 't', 'vitrine', av -> 'v');
 end $$;
 
 -- ------------------------------------------------------------------ leitura: um jogador, o feed, o ranking, a busca, quem descobriu cada carta
@@ -416,6 +445,7 @@ language sql stable security definer set search_path = public as $$
     'shields', case when s.id = auth.uid() then s.shields else null end,
     'tries', case when s.vis then (select count(*) from public.attempts a where a.user_id = s.id and a.finished_at is not null) else 0 end,
     'likes_in', case when s.vis then (select count(*) from public.likes l join public.copies c on c.id = l.copy_id where c.owner = s.id) else 0 end,
+    'est', case when s.vis then public.pnz_emb_stats(s.id) else null end,
     'copies', case when not s.vis then '[]'::json else coalesce((select json_agg(json_build_object('card_id', c.card_id, 'copy_no', c.copy_no, 'holo', c.holo, 'best_ms', c.best_ms,
         'at', case when c.copy_no = 0 then greatest(c.created_at, v.vis) else c.created_at end) order by c.card_id)
       from public.copies c join public.cards k on k.id = c.card_id
@@ -451,9 +481,10 @@ language sql stable security definer set search_path = public as $$
   group by p.id order by p.xp desc, count(c.id) desc, p.created_at limit least(greatest(p_limit, 1), 100)
 $$;
 
-create or replace function public.search_players(p_q text) returns table (username text, avatar jsonb, xp int, level int)
+drop function if exists public.search_players(text);
+create or replace function public.search_players(p_q text) returns table (username text, avatar jsonb, xp int, level int, badge text, streak int)
 language sql stable security definer set search_path = public as $$
-  select p.username, p.avatar, p.xp, public.pnz_level(p.xp) from public.profiles p
+  select p.username, p.avatar, p.xp, public.pnz_level(p.xp), p.badge, public.pnz_streak_now(p.streak, p.last_day, p.shields) from public.profiles p
   where p.username like replace(replace(lower(p_q), '_', '\_'), '%', '\%') || '%' order by p.xp desc limit 20
 $$;
 
@@ -476,9 +507,10 @@ begin
     'followers', (select count(*) from public.follows where followee = t));
 end $$;
 
-create or replace function public.follow_list(p_name text, p_kind text default 'seguidores') returns table (username text, avatar jsonb, badge text, level int)
+drop function if exists public.follow_list(text, text);
+create or replace function public.follow_list(p_name text, p_kind text default 'seguidores') returns table (username text, avatar jsonb, badge text, level int, streak int)
 language sql stable security definer set search_path = public as $$
-  select q.username, q.avatar, q.badge, public.pnz_level(q.xp)
+  select q.username, q.avatar, q.badge, public.pnz_level(q.xp), public.pnz_streak_now(q.streak, q.last_day, q.shields)
   from public.profiles o
   join public.follows f on case when p_kind = 'seguindo' then f.follower = o.id else f.followee = o.id end
   join public.profiles q on q.id = case when p_kind = 'seguindo' then f.followee else f.follower end

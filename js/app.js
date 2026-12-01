@@ -35,8 +35,10 @@ const VB_PTS = Array.from({length: 32}, (_, i) => { const a = -Math.PI/2 + i*Mat
 const vb = p => isCri(p) ? '<svg class="vb" viewBox="0 0 24 24" role="img" aria-label="verificado"><polygon points="' + VB_PTS + '" fill="#FFD21E" stroke="#07040F" stroke-width="1.6" stroke-linejoin="round"/><path d="M7.4 12.4l3.1 3.1 6.1-6.6" fill="none" stroke="#07040F" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '';
 const profileURL = u => location.origin + '/' + encodeURIComponent(u);
 // emblema principal (pequeno) e foguinho da sequência ao lado do nome, nas listas
-const embMini = r => { const b = pnzMainEmb(r); return b ? pnzEmbHTML(b, 'xs') : ''; };
-const flameMini = n => n > 0 ? pnzFlameHTML(n, true) : '';
+const embMini = r => { const b = pnzMainEmb(r); return b ? pnzEmbHTML(b, 'li') : ''; };
+const flameMini = n => pnzFlameHTML(n || 0, (n || 0) > 0);
+// a linha do nome nas listas: @nome, selo, emblema, foguinho e nível, alinhados
+const nameRow = (r, lvl) => '<span class="nmr"><b>@' + esc(r.username) + '</b>' + vb(r) + embMini(r) + flameMini(r.streak) + (lvl != null ? '<span class="lvl">NÍV ' + lvl + '</span>' : '') + '</span>';
 // a minha sequência: o servidor diz se já joguei hoje (banco antigo: não diz, aí mostra aceso)
 const myStreak = () => ST.day && ST.day.streak != null ? ST.day.streak : ST.me ? ST.me.streak || 0 : 0;
 const myPlayed = () => ST.day && ST.day.played != null ? !!ST.day.played : ST.me && ST.me.played_today != null ? !!ST.me.played_today : true;
@@ -45,6 +47,13 @@ function when(t){ const d = new Date(t), n = new Date(), tm = new Date(n); tm.se
   return same(d, n) ? 'hoje às ' + hh(d) : same(d, tm) ? 'amanhã às ' + hh(d) : String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + ' às ' + hh(d); }
 const dm = t => { const d = new Date(t); return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0'); };
 function ago(t){ const s = (Date.now() - Date.parse(t))/1000; if (s < 60) return 'agora'; if (s < 3600) return 'há ' + Math.floor(s/60) + ' min'; if (s < 86400) return 'há ' + Math.floor(s/3600) + ' h'; const d = Math.floor(s/86400); return 'há ' + d + (d === 1 ? ' dia' : ' dias'); }
+// a contagem regressiva da próxima carta: fica pendurada em cima da carta, balançando, com os segundos
+const CD = {at: null};
+function cdText(t){ let s = Math.max(0, Math.floor((t - Date.now())/1000)); const d = Math.floor(s/86400); s %= 86400; const p2 = n => String(n).padStart(2, '0');
+  return (d ? d + 'd ' : '') + p2(Math.floor(s/3600)) + ':' + p2(Math.floor(s/60) % 60) + ':' + p2(s % 60); }
+const cdHTML = (t, label) => t ? '<span class="cdown' + (t - Date.now() < 3600e3 ? ' hot' : '') + '" id="hCd" role="timer" aria-live="off"><i class="pin"></i><small>' + label + '</small><b>' + cdText(t) + '</b></span>' : '';
+setInterval(() => { const el = document.getElementById('hCd'); if (!el || !CD.at) return; el.querySelector('b').textContent = cdText(CD.at); el.classList.toggle('hot', CD.at - Date.now() < 3600e3);
+  if (CD.at <= Date.now() && !CD.fired){ CD.fired = true; loadCatalog().catch(() => {}).then(() => { CD.fired = false; if ($('#game').hidden && ST.view === 'hoje') renderHoje(); }); } }, 1000);
 function left(t){ const m = Math.max(0, Math.round((t - Date.now())/60000)); return m >= 60 ? Math.floor(m/60) + 'h' + String(m % 60).padStart(2, '0') : m + ' min'; }
 function toast(s, ms=2600){ const t = $('#toast'); t.textContent = s; t.hidden = false; clearTimeout(toast.k); toast.k = setTimeout(() => t.hidden = true, ms); }
 const soundOn = () => { try { return localStorage.getItem('pnz-som') !== '0'; } catch(e){ return true; } };
@@ -75,7 +84,7 @@ function go(h){ if (location.hash === h) route(); else location.hash = h; }
 function showView(v){ ST.view = v; Object.entries(VIEWS).forEach(([k, id]) => $('#' + id).hidden = k !== v); document.body.classList.toggle('hojefit', v === 'hoje');
   const other = v === 'perfil' && ST.other && !(ST.user && ST.other === ST.user.username);
   document.querySelectorAll('#nav a').forEach(a => { if (a.dataset.v === v && !other) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }); }
-function route(){ const h = decodeURIComponent(location.hash.replace(/^#\/?/, '')); $('#auth').hidden = true; $('#edit').hidden = true; $('#embm').hidden = true; $('#howm').hidden = true;
+function route(){ const h = decodeURIComponent(location.hash.replace(/^#\/?/, '')); $('#auth').hidden = true; $('#edit').hidden = true; $('#embm').hidden = true; $('#howm').hidden = true; $('#embl').hidden = true;
   if (h.startsWith('album/')){ const [, col, who] = h.split('/'); if (!['albuns', 'perfil'].includes(ST.view)){ showView('albuns'); renderAlbuns(); } openBinder(col, who || null); return; }
   closeBinder();
   if (h === 'entrar' || h === 'criar'){ if ($('#game').hidden){ showView(ST.view); render(ST.view); } openAuth(h); return; }
@@ -106,15 +115,17 @@ $('#hHowB').onclick = () => { $('#howm').hidden = false; }; $('#howX').onclick =
 function renderHoje(){ const d = todayCard(), nx = nextCard(), hc = $('#hCard'), b = $('#hPlay'), tr = $('#hTrain');
   tr.hidden = true; renderHStreak(); requestAnimationFrame(fitHoje);
   if (!d){ const f = PAU_EPS[0]; $('#hEye').textContent = 'A primeira carta';
-    hc.innerHTML = '<span class="slot0"><b>Nº 001</b><small>sai ' + (relAt(f) ? when(relAt(f)) : 'em breve') + '</small></span>'; hc.onclick = null;
+    CD.at = relAt(f); hc.innerHTML = '<span class="slot0"><b>Nº 001</b><small>sai ' + (relAt(f) ? when(relAt(f)) : 'em breve') + '</small></span>' + cdHTML(CD.at, 'A PRIMEIRA CARTA SAI EM'); hc.onclick = null;
     $('#hDisc').innerHTML = ''; $('#hTitle').textContent = 'A Coleção 1 começa logo'; $('#hChips').innerHTML = '<span class="chip hot">1ª edição · tiragem limitada</span><span class="chip">' + PAU_EPS.length + ' cartas</span>';
     b.disabled = !!ST.user; b.textContent = ST.user ? 'SAI ' + (relAt(f) ? when(relAt(f)).toUpperCase() : 'EM BREVE') : 'CRIAR CONTA'; b.onclick = () => go('#criar');
     $('#hSub').textContent = ST.user ? 'Sua conta está pronta. Volte quando a carta sair: cada carta tem cópias limitadas.' : 'Crie sua conta agora pra estar pronto quando a primeira carta sair.';
-    $('#hNext').textContent = relAt(f) ? 'Faltam ' + left(relAt(f)) + '.' : ''; return; }
+    $('#hNext').textContent = ''; $('#hEye').hidden = !!CD.at; return; }
   const mine = myCopy(d), lc = copiesLeft(d), set = setOf(d.set), fst = ST.firsts[d.id];
   $('#hEye').textContent = released(d) && Date.now() - relAt(d) < 864e5 ? 'Carta de hoje' : 'Última carta';
-  hc.innerHTML = tile(d, {lock: !mine, holo: mine && mine.holo}); hc.onclick = () => openViewer(d, mine, mine ? ST.user.username : null);
-  $('#hDisc').innerHTML = fst ? '<a class="disc" href="#u/' + encodeURIComponent(fst) + '"><img alt="" src="' + pnzAvatarURL(null, fst, 1) + '">Descoberta por <b>@' + esc(fst) + '</b></a>' : '';
+  CD.at = nx ? relAt(nx) : null; hc.innerHTML = tile(d, {lock: !mine, holo: mine && mine.holo}) + cdHTML(CD.at, 'PRÓXIMA CARTA EM'); hc.onclick = () => openViewer(d, mine, mine ? ST.user.username : null);
+  // "descoberta por" fica por cima da carta, embaixo (economiza espaço pra carta ficar maior)
+  $('#hDisc').innerHTML = ''; if (fst){ hc.insertAdjacentHTML('beforeend', '<span class="disc ov" data-u="' + esc(fst) + '" role="link" tabindex="0"><img alt="" src="' + pnzAvatarURL(null, fst, 1) + '">Descoberta por <b>@' + esc(fst) + '</b></span>');
+    const dv = hc.querySelector('.disc.ov'); dv.onclick = ev => { ev.stopPropagation(); go('#u/' + encodeURIComponent(fst)); }; }
   $('#hTitle').textContent = titleOf(d);
   $('#hChips').innerHTML = '<span class="chip">' + gem(d.cat) + PAU_CNM[d.cat - 1] + '</span><span class="chip hot">' + (lc ? 'restam ' + lc + ' de ' + tir(d) : 'esgotada') + '</span><span class="chip">Nº ' + pauNum(d.num) + '</span>' +
     (d.relampago && endAt(d) ? '<span class="chip zap">⚡ some em ' + left(endAt(d)) + '</span>' : d.tipo === 'evento' && endAt(d) ? '<span class="chip zap">🎄 até ' + dm(endAt(d) - 1) + '</span>' : d.tipo === 'especial' ? '<span class="chip zap">✨ especial</span>' : '');
@@ -128,7 +139,7 @@ function renderHoje(){ const d = todayCard(), nx = nextCard(), hc = $('#hCard'),
   else if (!n){ b.disabled = true; b.textContent = 'VOLTE AMANHÃ'; $('#hSub').textContent = 'Suas tentativas de hoje acabaram. Amanhã tem mais 3.'; }
   else { b.disabled = false; b.textContent = mine ? 'MELHORAR MEU TEMPO' : 'FAZER O DESAFIO'; b.onclick = () => openGame(d);
     $('#hSub').textContent = mine ? 'Essa é sua: ' + (mine.copy_no === 0 ? 'cópia do criador' : 'cópia nº ' + pauNum(mine.copy_no)) + (mine.holo ? ', holográfica' : '') + '. Melhor tempo: ' + mine.best_ms + ' ms.' + (mine.holo ? '' : ' Errou por até 5 ms, ela vira holo.') : 'Toque na tela quando o item encostar na água. Erro de até ' + winOf(d) + ' ms e a carta é sua.'; }
-  $('#hNext').textContent = nx ? 'Próxima carta: ' + when(relAt(nx)) + '.' : 'Todas as cartas da Coleção ' + set.num + ' já saíram.'; }
+  $('#hNext').textContent = nx ? '' : 'Todas as cartas da Coleção ' + set.num + ' já saíram.'; $('#hEye').hidden = !!CD.at; }
 
 // ---------------------------------------------------------------- ÁLBUNS: a estante (uma linha por coleção)
 function renderAlbuns(){ const html = Object.entries(PAU_SETS).map(([id, st]) => { const cards = PAU_EPS.filter(e => e.set === id), own = cards.filter(myCopy), ho = own.filter(e => myCopy(e).holo).length;
@@ -174,9 +185,17 @@ const bturn = d => { const el = $('#bPages'); el.scrollTo({left: (bpg() + d)*el.
 $('#bPrev').onclick = () => bturn(-1); $('#bNext').onclick = () => bturn(1);
 document.addEventListener('keydown', ev => { if ($('#binder').hidden || !$('#viewer').hidden) return; if (ev.key === 'ArrowRight') bturn(1); else if (ev.key === 'ArrowLeft') bturn(-1); else if (ev.key === 'Escape') $('#bBack').click(); });
 
-// ---------------------------------------------------------------- CONQUISTAS: a sequência, as missões e os emblemas
+// ---------------------------------------------------------------- CONQUISTAS: a sequência, a vitrine, as missões e os emblemas (por categoria)
 const SHIELD = on => '<svg viewBox="0 0 24 24" class="' + (on ? '' : 'no') + '" aria-hidden="true">' + PNZ_GLY.shield + '</svg>';
-function renderConq(){ const p = ST.user ? ST.me : null, list = pnzEmblems(p || {}), cri = !!(p && isCri(p));
+const embName = b => b.secret && !b.ok ? '???' : b.nome;
+const embDesc = b => b.secret && !b.ok ? 'Emblema secreto. Continue jogando pra descobrir como ganhar.' : b.desc;
+const embClosed = b => !!(b.ate && Date.now() >= b.ate && !b.ok);
+// um quadradinho do emblema (lista e vitrine)
+function embCell(b, o){ o = o || {}; const off = !b.ok, pc = Math.round(100*b.cur/b.max);
+  return '<button class="eitem' + (b.ok ? ' ok' : '') + (o.main ? ' main' : '') + (o.vit ? ' vit' : '') + ' t' + b.tier + '" data-id="' + b.id + '">' + pnzEmbHTML(b, 'md', off) + '<b>' + esc(embName(b)) + '</b>' +
+    (b.ok ? '<small class="tl t' + b.tier + '">' + PNZ_TIERS[b.tier] + '</small>' : embClosed(b) ? '<small>encerrado</small>' : b.secret ? '<small>secreto</small>'
+      : '<small>' + b.cur + '/' + b.max + '</small>' + (b.max > 1 ? '<span class="bar" style="display:block"><i style="width:' + pc + '%"></i></span>' : '')) + '</button>'; }
+function renderConq(){ const p = ST.user ? ST.me : null, list = pnzEmblems(p || {});
   // a sequência
   const n = p ? myStreak() : 0, on = p ? myPlayed() : false, best = Math.max(n, (ST.day && ST.day.best) || (p && p.best_streak) || 0);
   const sh = ST.day && ST.day.shields != null ? ST.day.shields : p && p.shields != null ? p.shields : null;
@@ -185,41 +204,62 @@ function renderConq(){ const p = ST.user ? ST.me : null, list = pnzEmblems(p || 
     (best > 1 ? ' Recorde: <b>' + best + '</b>.' : '') + '</p>' +
     (sh != null ? '<div class="shl">' + SHIELD(sh >= 1) + SHIELD(sh >= 2) + '<span>' + sh + (sh === 1 ? ' escudo' : ' escudos') + ' · ganha 1 a cada 7 dias</span></div>' : '') + '</div></div>' +
     (!p ? '<p style="text-align:center;margin:0 0 6px"><a class="btn sm" href="#criar">Criar conta</a> <a class="btn sm" href="#entrar">Entrar</a></p>' : '');
-  // as próximas missões: as que estão mais perto de sair
-  const now = Date.now(), open = list.filter(b => !b.ok && !b.only && !(b.ate && now >= b.ate)).sort((a, b) => b.cur/b.max - a.cur/a.max || (a.tier - b.tier));
+  // a sua vitrine: o emblema do nome + os 3 do perfil
+  const mine = p ? pnzMainEmb(p, list) : null, vit = p ? pnzVitrine(p, list) : [];
+  $('#qVit').innerHTML = !p ? '' : '<h3 class="s">Sua vitrine</h3><div class="vitbox"><div class="vtag"><small>Do lado do nome</small>' + (mine ? pnzTagHTML(mine) : '<span class="vnone">nenhum</span>') + '</div>' +
+    '<div class="vgrid">' + [0, 1, 2].map(i => vit[i] ? embCell(vit[i], {vit: true}) : '<span class="eitem vslot">+<small>vazio</small></span>').join('') + '</div>' +
+    '<p class="vhint">Toque num emblema que você já tem pra pôr do lado do nome ou na vitrine do perfil (até 3).</p></div>';
+  // as próximas missões: as que estão mais perto de sair (os secretos não entram)
+  const open = list.filter(b => !b.ok && !b.only && !b.secret && !embClosed(b)).sort((a, b) => b.cur/b.max - a.cur/a.max || (a.tier - b.tier));
   $('#qMis').innerHTML = '<h3 class="s">Missões</h3>' + (open.length ? open.slice(0, 3).map(b => '<button class="mis" data-id="' + b.id + '">' + pnzEmbHTML(b, 'sm', true) + '<span class="tx"><b>' + esc(b.nome) + '</b><small>' + esc(b.desc) + '</small>' +
     '<span class="bar" style="display:block"><i style="width:' + Math.round(100*b.cur/b.max) + '%"></i></span></span><span class="pc">' + b.cur + '/' + b.max + '</span></button>').join('') : '<p class="empty">Você completou todas as missões. Lenda.</p>');
-  // todos os emblemas, por grupo
-  const mine = p ? pnzMainEmb(p, list) : null, shown = list.filter(b => !b.only), got = shown.filter(b => b.ok).length;   // o Founder (exclusivo) não aparece nas Conquistas
+  // os emblemas: resumo, legenda das raridades e as abas por categoria
+  const shown = list.filter(b => !b.only), got = shown.filter(b => b.ok).length, cat = ST.conqCat || 'todos';
+  const tabs = [['todos', 'Todos', '✨', shown]].concat(PNZ_GRUPOS.map(([g, nome, ic]) => [g, nome, ic, shown.filter(b => b.grp === g)]));
+  const grid = bs => '<div class="egrid">' + bs.slice().sort((a, b) => a.tier - b.tier).map(b => embCell(b, {main: mine && mine.id === b.id, vit: vit.some(v => v.id === b.id)})).join('') + '</div>';
   $('#qList').innerHTML = '<div class="qsum"><b>' + got + ' de ' + shown.length + ' emblemas</b><span>toque pra ver como ganhar</span></div><span class="bar" style="display:block"><i style="width:' + Math.round(100*got/Math.max(1, shown.length)) + '%"></i></span>' +
-    PNZ_GRUPOS.filter(([g]) => g !== 'exc').map(([g, nome]) => { const bs = list.filter(b => b.grp === g && !b.only); if (!bs.length) return '';
-      return '<h3 class="s">' + nome + '</h3><div class="egrid">' + bs.map(b => { const closed = b.ate && now >= b.ate && !b.ok;
-        return '<button class="eitem' + (b.ok ? ' ok' : '') + (mine && mine.id === b.id ? ' main' : '') + '" data-id="' + b.id + '">' + pnzEmbHTML(b, 'md', !b.ok) + '<b>' + esc(b.nome) + '</b>' +
-          (b.ok ? '<small class="tl t' + b.tier + '">' + PNZ_TIERS[b.tier] + '</small>' : b.only ? '<small>exclusivo</small>' : closed ? '<small>encerrado</small>' : '<small>' + b.cur + '/' + b.max + '</small>' + (b.max > 1 ? '<span class="bar" style="display:block"><i style="width:' + Math.round(100*b.cur/b.max) + '%"></i></span>' : '')) + '</button>'; }).join('') + '</div>'; }).join('');
-  document.querySelectorAll('#qMis .mis, #qList .eitem').forEach(b => b.onclick = () => openEmb(b.dataset.id, p || {}, !!p)); }
-// o detalhe do emblema: como ganhar, progresso e "usar do lado do nome"
+    '<div class="tlegend">' + [1, 2, 3, 4, 5, 6].map(t => '<span class="tl t' + t + '"><i></i>' + PNZ_TIERS[t] + '</span>').join('') + '</div>' +
+    '<div class="ctabs" role="tablist">' + tabs.map(([g, nome, ic, bs]) => '<button role="tab" data-c="' + g + '" aria-selected="' + (g === cat) + '">' + ic + ' ' + nome + ' <small>' + bs.filter(b => b.ok).length + '/' + bs.length + '</small></button>').join('') + '</div>' +
+    (cat === 'todos' ? PNZ_GRUPOS.map(([g, nome, ic]) => { const bs = shown.filter(b => b.grp === g); return bs.length ? '<h3 class="s">' + ic + ' ' + nome + ' <small class="gc">' + bs.filter(b => b.ok).length + '/' + bs.length + '</small></h3>' + grid(bs) : ''; }).join('')
+      : (cat === 'sec' ? '<p class="vhint" style="margin:12px 0 0">Os secretos só mostram o que pedem depois que alguém conquista. Boa sorte.</p>' : '') + '<div style="height:12px"></div>' + grid(shown.filter(b => b.grp === cat)));
+  document.querySelectorAll('#qList .ctabs button').forEach(b => b.onclick = () => { ST.conqCat = b.dataset.c; renderConq(); const t = $('#qList .ctabs'); if (t) t.scrollIntoView({block: 'start', behavior: 'smooth'}); });
+  const sel = $('#qList .ctabs [aria-selected="true"]'); if (sel) sel.scrollIntoView({block: 'nearest', inline: 'center'});
+  document.querySelectorAll('#qVit .eitem[data-id], #qMis .mis, #qList .eitem').forEach(b => b.onclick = () => openEmb(b.dataset.id, p || {}, !!p)); }
+// o detalhe do emblema: como ganhar, progresso, "usar do lado do nome" e "pôr na vitrine"
 function openEmb(id, p, own){ const list = pnzEmblems(p), b = list.find(x => x.id === id); if (!b) return;
-  const main = own ? pnzMainEmb(p, list) : null, isMain = !!(main && main.id === b.id), closed = b.ate && Date.now() >= b.ate && !b.ok;
-  $('#ebTier').className = 'tl t' + b.tier; $('#ebTier').textContent = b.tier === 'F' ? 'Exclusivo' : 'Emblema ' + PNZ_TIERS[b.tier];
-  $('#ebBody').innerHTML = pnzEmbHTML(b, 'lg', !b.ok) + '<h3 id="ebName">' + esc(b.nome) + '</h3><p>' + esc(b.desc) + '</p>' +
-    (b.only ? '' : '<span class="bar" style="display:block"><i style="width:' + Math.round(100*b.cur/b.max) + '%"></i></span><small>' + (b.ok ? 'Conquistado ✓' : closed ? 'Encerrado: não dá mais pra conquistar.' : b.cur + ' de ' + b.max) + '</small>') +
-    (own && b.ok ? '<div><button class="btn' + (isMain ? '' : ' fol') + '" id="ebUse">' + (isMain ? 'Tirar do lado do nome' : 'Usar do lado do meu nome') + '</button></div>' : '') +
+  const main = own ? pnzMainEmb(p, list) : null, isMain = !!(main && main.id === b.id), vit = own ? pnzVitrine(p, list) : [], inVit = vit.some(v => v.id === b.id);
+  $('#ebTier').className = 'tl t' + b.tier; $('#ebTier').textContent = b.tier === 'F' ? 'Exclusivo' : (b.secret ? 'Secreto · ' : 'Emblema ') + PNZ_TIERS[b.tier];
+  $('#ebBody').innerHTML = pnzEmbHTML(b, 'lg', !b.ok) + '<h3 id="ebName">' + esc(embName(b)) + '</h3><p>' + esc(embDesc(b)) + '</p>' +
+    (b.only || (b.secret && !b.ok) ? '' : '<span class="bar" style="display:block"><i style="width:' + Math.round(100*b.cur/b.max) + '%"></i></span><small>' + (b.ok ? 'Conquistado ✓' : embClosed(b) ? 'Encerrado: não dá mais pra conquistar.' : b.cur + ' de ' + b.max) + '</small>') +
+    (own && b.ok ? '<div class="ebacts"><button class="btn' + (isMain ? '' : ' fol') + '" id="ebUse">' + (isMain ? 'Tirar do lado do nome' : 'Usar do lado do nome') + '</button>' +
+      (b.only ? '' : '<button class="btn' + (inVit ? '' : ' fol') + '" id="ebVit">' + (inVit ? 'Tirar da vitrine' : 'Pôr na vitrine (' + vit.length + '/3)') + '</button>') + '</div>' : '') +
     (!own && b.ok && p.username ? '<small style="display:block;margin-top:10px">@' + esc(p.username) + ' tem esse emblema.</small>' : '');
-  $('#embm').hidden = false; const u = $('#ebUse'); if (u) u.onclick = () => setMainEmb(isMain ? null : b.id); }
-async function setMainEmb(id){ const p = ST.me; if (!p) return; const u = $('#ebUse'); if (u) u.disabled = true;
-  const av = Object.assign({}, p.avatar || {}); av.t = id || 'none';
-  const r = await API.saveProfile(p.bio || '', av, p.featured || []); if (u) u.disabled = false;
-  if (!r || !r.ok){ toast(PNZ_ERR[r && r.erro] || PNZ_ERR.rede); return; }
+  $('#embm').hidden = false; const u = $('#ebUse'); if (u) u.onclick = () => setMainEmb(isMain ? null : b.id);
+  const v = $('#ebVit'); if (v) v.onclick = () => { if (inVit) setVitrine(vit.filter(x => x.id !== b.id).map(x => x.id)); else if (vit.length >= 3) toast('A vitrine já tem 3. Tire um emblema dela primeiro.', 3200); else setVitrine(vit.map(x => x.id).concat([b.id]), b.id); }; }
+async function saveEmbs(patch){ const p = ST.me; if (!p) return null; const av = Object.assign({}, p.avatar || {}, patch);
+  document.querySelectorAll('#ebBody .btn').forEach(x => x.disabled = true);
+  const r = await API.saveProfile(p.bio || '', av, p.featured || []); document.querySelectorAll('#ebBody .btn').forEach(x => x.disabled = false);
+  if (!r || !r.ok){ toast(PNZ_ERR[r && r.erro] || PNZ_ERR.rede); return null; } return r; }
+async function setMainEmb(id){ const r = await saveEmbs({t: id || 'none'}); if (!r) return;
   // o servidor confere: emblema que a pessoa não tem não é salvo
   if (id && r.emblema !== undefined && r.emblema !== id){ $('#embm').hidden = true; await loadMe(); toast('Não deu: esse emblema ainda não é seu.'); render(ST.view); return; }
-  p.avatar = av; CACHE = {}; $('#embm').hidden = true; await loadMe(); toast(id ? 'Pronto: ' + pnzEmbById(id).nome + ' aparece do lado do seu nome.' : 'Pronto: nenhum emblema do lado do nome.'); render(ST.view); }
+  CACHE = {}; $('#embm').hidden = true; await loadMe(); toast(id ? 'Pronto: ' + pnzEmbById(id).nome + ' aparece do lado do seu nome.' : 'Pronto: nenhum emblema do lado do nome.'); render(ST.view); }
+async function setVitrine(ids, added){ const r = await saveEmbs({v: ids}); if (!r) return;
+  if (added && Array.isArray(r.vitrine) && !r.vitrine.includes(added)){ $('#embm').hidden = true; await loadMe(); toast('Não deu: esse emblema ainda não é seu.'); render(ST.view); return; }
+  CACHE = {}; $('#embm').hidden = true; await loadMe(); toast(added ? 'Pronto: ' + pnzEmbById(added).nome + ' está na sua vitrine.' : 'Pronto: vitrine atualizada.'); render(ST.view); }
+// todos os emblemas de um jogador (no perfil dele)
+function openEmbList(p, own){ const list = pnzEmblems(p), got = list.filter(b => b.ok).sort((a, b) => PNZ_TORD(b.tier) - PNZ_TORD(a.tier));
+  $('#elTitle').textContent = (own ? 'Seus emblemas' : 'Emblemas de @' + p.username) + ' (' + got.length + ')';
+  $('#elBody').innerHTML = got.length ? '<div class="egrid">' + got.map(b => embCell(b)).join('') + '</div>' : '<p class="empty">Nenhum emblema ainda.</p>';
+  $('#elBody').querySelectorAll('.eitem').forEach(x => x.onclick = () => { $('#embl').hidden = true; openEmb(x.dataset.id, p, own); }); $('#embl').hidden = false; }
+$('#elClose').onclick = () => $('#embl').hidden = true; $('#embl').addEventListener('click', ev => { if (ev.target.id === 'embl') $('#embl').hidden = true; });
 $('#ebClose').onclick = () => $('#embm').hidden = true; $('#embm').addEventListener('click', ev => { if (ev.target.id === 'embm') $('#embm').hidden = true; });
 
 // ---------------------------------------------------------------- COMUNIDADE: o que está acontecendo, o ranking e a busca
 let CACHE = {};
 const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z" fill="currentColor"/></svg>';
 function feedItem(r){ const e = E(r.card_id); if (!e) return ''; const first = r.copy_no === 1;
-  return '<div class="item' + (first ? ' first' : '') + '"><a class="ilink" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, 99) + '"><span class="tx"><b>@' + esc(r.username) + '</b>' + vb(r) + embMini(r) + flameMini(r.streak) + ' ' +
+  return '<div class="item' + (first ? ' first' : '') + '"><a class="ilink" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, 99) + '"><span class="tx">' + nameRow(r) +
     (first ? '<b style="color:var(--yellow)">descobriu</b>' : 'pegou a cópia ' + pauNum(r.copy_no) + ' de') + ' <b>' + esc(pauTitleCase(e.conq)) + '</b>' + (r.holo ? ' <i class="holo">HOLO</i>' : '') +
     '<small>' + gem(e.cat) + PAU_CNM[e.cat - 1] + (r.best_ms != null ? ' · ' + r.best_ms + ' ms' : '') + ' · ' + ago(r.created_at) + '</small></span></a><span class="th">' + tile(e, {holo: r.holo}) + '</span>' +
     (r.copy_id != null ? '<button class="like" data-id="' + r.copy_id + '" aria-pressed="' + !!r.liked + '" aria-label="Curtir">' + HEART + '<span>' + (r.likes || 0) + '</span></button>' : '') + '</div>'; }
@@ -231,7 +271,7 @@ async function renderComu(){ const L = $('#cList'); [['#cSeg', 'seg'], ['#cFeed'
   try { const rows = fresh ? CACHE[key].rows : (tab === 'rank' ? await API.ranking() : await API.feed(tab === 'seg' ? 'seguindo' : 'todos')); CACHE[key] = {t: fresh ? CACHE[key].t : Date.now(), rows}; if (ST.feedTab !== tab) return;
     if (!rows.length){ L.innerHTML = '<p class="empty">' + (tab === 'seg' ? 'Nada por aqui ainda. Siga jogadores (procure pelo nome acima ou veja a aba Todos) e as cartas que eles pegarem aparecem aqui.' : tab === 'feed' ? 'Ninguém pegou carta ainda. Seja o primeiro e o seu nome fica como "descoberta por".' : 'O ranking começa quando a primeira carta sair.') + '</p>'; return; }
     L.innerHTML = tab !== 'rank' ? rows.map(feedItem).join('')
-      : rows.map((r, i) => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><span class="pos' + (i < 3 ? ' p' + (i + 1) : '') + '">' + (i + 1) + '</span><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx"><b>@' + esc(r.username) + '</b>' + vb(r) + embMini(r) + flameMini(r.streak) + ' <span class="lvl">NÍV ' + r.level + '</span><small>' + r.cards + (r.cards === 1 ? ' carta' : ' cartas') + (r.holos ? ' · ' + r.holos + ' holo' : '') + '</small></span><span class="num">' + r.xp + '<small>XP</small></span></a>').join('');
+      : rows.map((r, i) => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><span class="pos' + (i < 3 ? ' p' + (i + 1) : '') + '">' + (i + 1) + '</span><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx">' + nameRow(r, r.level) + '<small>' + r.cards + (r.cards === 1 ? ' carta' : ' cartas') + (r.holos ? ' · ' + r.holos + ' holo' : '') + '</small></span><span class="num">' + r.xp + '<small>XP</small></span></a>').join('');
   } catch(e){ L.innerHTML = '<p class="empty">' + PNZ_ERR.rede + '</p>'; } }
 // curtir (o coração do feed)
 $('#cList').addEventListener('click', async ev => { const b = ev.target.closest('.like'); if (!b) return; ev.preventDefault();
@@ -240,7 +280,7 @@ $('#cList').addEventListener('click', async ev => { const b = ev.target.closest(
   Object.values(CACHE).forEach(c => (c.rows || []).forEach(x => { if (x.copy_id === +b.dataset.id){ x.liked = r.liked; x.likes = r.likes; } })); });
 $('#cSeg').onclick = () => { ST.feedTab = 'seg'; renderComu(); }; $('#cFeed').onclick = () => { ST.feedTab = 'feed'; renderComu(); }; $('#cRank').onclick = () => { ST.feedTab = 'rank'; renderComu(); };
 $('#sForm').onsubmit = async ev => { ev.preventDefault(); const q = $('#sQ').value.trim().replace(/^@+/, '').toLowerCase(); if (q.length < 1) return; const L = $('#cList'); L.innerHTML = '<p class="empty"><span class="spin"></span></p>';
-  try { const rows = await API.search(q); L.innerHTML = rows.length ? rows.map(r => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx"><b>@' + esc(r.username) + '</b>' + vb(r) + embMini(r) + ' <span class="lvl">NÍV ' + r.level + '</span></span><span class="num">' + r.xp + '<small>XP</small></span></a>').join('') : '<p class="empty">Ninguém com esse nome.</p>'; } catch(e){ L.innerHTML = '<p class="empty">' + PNZ_ERR.rede + '</p>'; } };
+  try { const rows = await API.search(q); L.innerHTML = rows.length ? rows.map(r => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx">' + nameRow(r, r.level) + '</span><span class="num">' + r.xp + '<small>XP</small></span></a>').join('') : '<p class="empty">Ninguém com esse nome.</p>'; } catch(e){ L.innerHTML = '<p class="empty">' + PNZ_ERR.rede + '</p>'; } };
 
 // ---------------------------------------------------------------- PERFIL (o seu ou de outro jogador): boneco, nível, descrição, destaques, inventário
 let SHOWN = null;
@@ -259,12 +299,14 @@ async function renderPerfil(){ const own = !ST.other || (ST.user && ST.other ===
     '<a class="scf" href="' + (own ? '#conquistas' : '#u/' + encodeURIComponent(p.username)) + '" title="Sequência: ' + (p.streak || 0) + ' dias seguidos">' + pnzFlameHTML(p.streak || 0, !own || p.played_today !== false) + '<small>' + ((p.streak || 0) === 1 ? 'dia' : 'dias') + '</small></a>' + (!own && fr ? '<span class="pill fr">amigos</span>' : !own && p.follows_me ? '<span class="pill">segue você</span>' : '');
   $('#pSoc').querySelectorAll('.sc').forEach(b => b.onclick = () => openFollowList(p.username, b.dataset.k));
   const lock = !own && p.locked; $('#pMain').hidden = lock; $('#pLock').hidden = !lock;
-  // os emblemas conquistados (os mais raros primeiro); toque pra ver
-  const ER = {F: 9}, got = embs ? embs.filter(b => b.ok).sort((a, b) => (ER[b.tier] || b.tier) - (ER[a.tier] || a.tier)) : [], pe = $('#pEmb'), MAXE = 9;
+  // a vitrine: 3 emblemas em destaque (escolhidos; quem nunca escolheu mostra os mais raros) + "todos os emblemas"
+  const got = embs ? embs.filter(b => b.ok) : [], vit = embs ? pnzVitrine(p, embs) : [], pe = $('#pEmb');
   pe.hidden = lock || (!own && !got.length);
-  pe.innerHTML = got.slice(0, MAXE).map(b => '<button type="button" data-id="' + b.id + '" aria-label="Emblema ' + esc(b.nome) + '">' + pnzEmbHTML(b, 'sm') + '</button>').join('') + (got.length > MAXE ? '<span class="more">+' + (got.length - MAXE) + '</span>' : '') +
-    (own ? (got.length ? '' : '<span class="empty0">Nenhum emblema ainda.</span>') + '<a href="#conquistas">' + (got.length ? 'Conquistas →' : 'Ver missões →') + '</a>' : '');
-  pe.querySelectorAll('button').forEach(b => b.onclick = () => openEmb(b.dataset.id, p, own));
+  pe.innerHTML = '<div class="pvit">' + [0, 1, 2].map(i => vit[i] ? '<button type="button" class="pv t' + vit[i].tier + '" data-id="' + vit[i].id + '">' + pnzEmbHTML(vit[i], 'md') + '<b>' + esc(vit[i].nome) + '</b><small class="tl t' + vit[i].tier + '">' + PNZ_TIERS[vit[i].tier] + '</small></button>'
+      : (own ? '<a class="pv empty" href="#conquistas"><span>+</span><small>escolher</small></a>' : '<span class="pv empty"><span>—</span></span>')).join('') + '</div>' +
+    '<button type="button" class="pall">' + (own && !got.length ? 'Ver missões e emblemas →' : 'Todos os emblemas (' + got.length + ') →') + '</button>';
+  pe.querySelectorAll('.pv[data-id]').forEach(b => b.onclick = () => openEmb(b.dataset.id, p, own));
+  pe.querySelector('.pall').onclick = () => { if (own) go('#conquistas'); else openEmbList(p, own); };
   $('#sEmb').textContent = got.length;
   if (lock) $('#pLock').innerHTML = p.privacy === 'privado' ? '<b>🔒 Perfil privado</b>As cartas de @' + esc(p.username) + ' não aparecem pra ninguém.' : '<b>🔒 Só para amigos</b>As cartas de @' + esc(p.username) + ' aparecem só pra amigos. Quando vocês dois se seguirem, aparece tudo aqui.';
   $('#pLvl').innerHTML = '<span class="lvl">NÍVEL ' + L + '</span>'; $('#pXp').textContent = p.xp + ' / ' + x1 + ' XP'; $('#pXpBar').style.width = Math.round(100*(p.xp - x0)/(x1 - x0)) + '%';
@@ -287,7 +329,7 @@ async function doFollow(p){ if (!ST.user){ go('#criar'); toast('Crie sua conta p
   toast(r.i_follow ? (r.follows_me ? 'Agora vocês são amigos!' : 'Seguindo @' + p.username + '.') : 'Você deixou de seguir @' + p.username + '.'); CACHE = {}; if (ST.me) loadMe(); renderPerfil(); }
 // lista de seguidores / seguindo
 async function openFollowList(name, kind){ $('#fTitle').textContent = kind === 'seguindo' ? 'Seguindo' : 'Seguidores'; const L = $('#fItems'); L.innerHTML = '<p class="empty"><span class="spin"></span></p>'; $('#flist').hidden = false;
-  try { const rows = await API.followList(name, kind); L.innerHTML = rows.length ? rows.map(r => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx"><b>@' + esc(r.username) + '</b>' + vb(r) + embMini(r) + ' <span class="lvl">NÍV ' + r.level + '</span></span></a>').join('')
+  try { const rows = await API.followList(name, kind); L.innerHTML = rows.length ? rows.map(r => '<a class="item" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, r.level) + '"><span class="tx">' + nameRow(r, r.level) + '</span></a>').join('')
     : '<p class="empty">' + (SHOWN && SHOWN.locked ? 'Essa lista é privada.' : kind === 'seguindo' ? 'Não segue ninguém ainda.' : 'Ninguém segue ainda.') + '</p>'; } catch(e){ L.innerHTML = '<p class="empty">' + PNZ_ERR.rede + '</p>'; } }
 $('#fClose').onclick = () => $('#flist').hidden = true; $('#flist').addEventListener('click', ev => { if (ev.target.id === 'flist' || ev.target.closest('a.item')) $('#flist').hidden = true; });
 // quem vê o seu perfil
