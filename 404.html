@@ -429,6 +429,29 @@ details.how ul{margin:8px 0 2px;padding-left:20px;color:var(--muted)} details.ho
 .hstreak a.warn{border-color:#FF8A1E}
 .btn.train{margin:10px auto 0;display:flex;gap:6px}
 @media (prefers-reduced-motion:reduce){.emb *,.tagp,.tagp *,.tagp::after,.fl *{animation:none!important}}
+
+/* HOJE numa tela só: a coluna ocupa do topo até a barra de abas e a carta encolhe pra caber */
+.today{display:flex;flex-direction:column;align-items:center;justify-content:flex-start}
+.today #hCard{flex:1 1 0;min-height:90px;max-height:430px;width:100%;display:flex;justify-content:center;margin:6px 0 10px}
+.today #hCard .tile,.today #hCard .slot0{height:100%;width:auto;max-width:100%}
+.today .eyebrow{margin-top:2px}
+.today h1{font-size:clamp(22px,6.4vw,32px);margin:0 0 8px}
+.today .chips{margin-bottom:12px;flex:none}
+.today .disc{margin:0 auto 8px;flex:none}
+.today .btn.go{flex:none}
+.today .sub{font-size:13px;margin:8px auto 0;flex:none;line-height:1.35}
+.today .next{font-size:12.5px;margin:6px 0 0;flex:none}
+body.hojefit{padding-bottom:0}
+body.playing.hojefit{padding-bottom:16px}
+.hrow{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-top:10px;flex:none}
+.today .chips .chip{font-size:12px;padding:3px 9px}
+.today .disc{font-size:12px;padding:2px 10px 2px 2px;gap:6px}.today .disc img{width:22px;height:22px}
+.today .btn.go{padding-block:11px}
+.pillb{appearance:none;border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-weight:700;font-size:13px;cursor:pointer;color:var(--text);display:inline-flex;align-items:center;gap:6px}
+.hrow #hStreak a{display:inline-flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:5px 12px 5px 9px;font-size:13px;color:var(--text);text-decoration:none;font-weight:700}
+.hrow #hStreak a.warn{border-color:#FF8A1E}
+.hrow #hStreak .flm{font-size:16px}
+@media (max-height:720px){.today h1{font-size:clamp(20px,5.8vw,28px)}.today .eyebrow{font-size:12px}}
 </style>
 </head>
 <body>
@@ -441,24 +464,19 @@ details.how ul{margin:8px 0 2px;padding-left:20px;color:var(--muted)} details.ho
   </header>
   <div class="demobar" id="demoBar" hidden><span>Modo demonstração: nada vai pro servidor.</span><button class="btn sm" id="demoReset">Zerar</button></div>
 
-  <!-- HOJE -->
+  <!-- HOJE: cabe inteira na tela (a carta encolhe pra caber); o "Como funciona" abre por cima -->
   <main id="vHoje" data-view="hoje">
-    <section class="today">
+    <section class="today" id="hToday">
       <div class="eyebrow" id="hEye">Carta de hoje</div>
       <button class="cardbtn" id="hCard" aria-label="Ver a carta de hoje"></button>
       <div id="hDisc"></div>
       <h1 id="hTitle"></h1>
       <div class="chips" id="hChips"></div>
       <button class="btn go" id="hPlay">FAZER O DESAFIO</button>
-      <button class="btn train" id="hTrain" hidden>Treinar</button>
       <p class="sub" id="hSub"></p>
-      <div class="hstreak" id="hStreak" hidden></div>
+      <div class="hrow"><button class="pillb" id="hTrain" type="button" hidden>Treinar</button><span id="hStreak" hidden></span><button class="pillb" id="hHowB" type="button">❔ Como funciona</button></div>
       <p class="next" id="hNext"></p>
     </section>
-    <div class="panel" id="hHow" style="margin-top:22px">
-      <b>Como funciona</b>
-      <ol class="rules"><li><b>1</b><span>Toda carta nova sai junto com um vídeo no @pausanozero.</span></li><li><b>2</b><span>Toque na tela no instante em que o item encostar na água. São 3 tentativas por dia.</span></li><li><b>3</b><span>Acertou dentro do tempo da categoria? A cópia é sua, com número e o seu nome. Errou por até 5 ms, ela vira holográfica.</span></li><li><b>4</b><span>Cada carta tem tiragem limitada. Quando acabar, acabou.</span></li><li><b>5</b><span>Jogue todo dia (até um treino conta) pra manter a sua sequência 🔥 e ganhar emblemas na aba Conquistas.</span></li></ol>
-    </div>
   </main>
 
   <!-- ÁLBUNS -->
@@ -629,6 +647,14 @@ details.how ul{margin:8px 0 2px;padding-left:20px;color:var(--muted)} details.ho
   </div>
 </div>
 
+<div class="modal" id="howm" hidden role="dialog" aria-modal="true" aria-labelledby="howT">
+  <div class="msheet">
+    <div class="mhead"><h2 id="howT">Como funciona</h2><button class="x" id="howX" aria-label="Fechar">✕</button></div>
+    <ol class="rules"><li><b>1</b><span>Toda carta nova sai junto com um vídeo no @pausanozero.</span></li><li><b>2</b><span>Toque na tela no instante em que o item encostar na água. São 3 tentativas por dia.</span></li><li><b>3</b><span>Acertou dentro do tempo da categoria? A cópia é sua, com número e o seu nome. Errou por até 5 ms, ela vira holográfica.</span></li><li><b>4</b><span>Cada carta tem tiragem limitada. Quando acabar, acabou.</span></li><li><b>5</b><span>Jogue todo dia (até um treino conta) pra manter a sua sequência 🔥 e ganhar emblemas na aba Conquistas.</span></li></ol>
+    <p class="small" style="text-align:left">Treino não vale carta e não gasta tentativa. Emblemas e missões ficam na aba Conquistas.</p>
+  </div>
+</div>
+
 <div class="toast" id="toast" hidden role="status"></div>
 
 <nav class="nav" id="nav" aria-label="Abas">
@@ -639,14 +665,14 @@ details.how ul{margin:8px 0 2px;padding-left:20px;color:var(--muted)} details.ho
   <a href="#perfil" data-v="perfil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Perfil</a>
 </nav>
 
-<script src="js/supabase.js?v=202611302359"></script>
-<script src="js/config.js?v=202611302359"></script>
-<script src="js/game.js?v=202611302359"></script>
-<script src="js/audio.js?v=202611302359"></script>
-<script src="js/eps.js?v=202611302359"></script>
-<script src="js/avatar.js?v=202611302359"></script>
-<script src="js/emblems.js?v=202611302359"></script>
-<script src="js/api.js?v=202611302359"></script>
-<script src="js/app.js?v=202611302359"></script>
+<script src="js/supabase.js?v=202612010007"></script>
+<script src="js/config.js?v=202612010007"></script>
+<script src="js/game.js?v=202612010007"></script>
+<script src="js/audio.js?v=202612010007"></script>
+<script src="js/eps.js?v=202612010007"></script>
+<script src="js/avatar.js?v=202612010007"></script>
+<script src="js/emblems.js?v=202612010007"></script>
+<script src="js/api.js?v=202612010007"></script>
+<script src="js/app.js?v=202612010007"></script>
 </body>
 </html>

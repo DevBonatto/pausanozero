@@ -72,10 +72,10 @@ const triesLeft = () => ST.day ? ST.day.left : 0;
 
 // ---------------------------------------------------------------- navegação (o endereço guarda a tela: #hoje, #albuns, #u/nome, #album/ban...)
 function go(h){ if (location.hash === h) route(); else location.hash = h; }
-function showView(v){ ST.view = v; Object.entries(VIEWS).forEach(([k, id]) => $('#' + id).hidden = k !== v);
+function showView(v){ ST.view = v; Object.entries(VIEWS).forEach(([k, id]) => $('#' + id).hidden = k !== v); document.body.classList.toggle('hojefit', v === 'hoje');
   const other = v === 'perfil' && ST.other && !(ST.user && ST.other === ST.user.username);
   document.querySelectorAll('#nav a').forEach(a => { if (a.dataset.v === v && !other) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }); }
-function route(){ const h = decodeURIComponent(location.hash.replace(/^#\/?/, '')); $('#auth').hidden = true; $('#edit').hidden = true; $('#embm').hidden = true;
+function route(){ const h = decodeURIComponent(location.hash.replace(/^#\/?/, '')); $('#auth').hidden = true; $('#edit').hidden = true; $('#embm').hidden = true; $('#howm').hidden = true;
   if (h.startsWith('album/')){ const [, col, who] = h.split('/'); if (!['albuns', 'perfil'].includes(ST.view)){ showView('albuns'); renderAlbuns(); } openBinder(col, who || null); return; }
   closeBinder();
   if (h === 'entrar' || h === 'criar'){ if ($('#game').hidden){ showView(ST.view); render(ST.view); } openAuth(h); return; }
@@ -96,12 +96,17 @@ function renderWho(){ const w = $('#who');
 // ---------------------------------------------------------------- HOJE
 // a faixa da sequência na Hoje (leva pra aba Conquistas)
 function renderHStreak(){ const h = $('#hStreak'); if (!ST.user){ h.hidden = true; return; } const s = myStreak(), on = myPlayed(); h.hidden = false;
-  h.innerHTML = '<a href="#conquistas" class="' + (s && !on ? 'warn' : '') + '">' + pnzFlameHTML(s, on) + '<span>' + (s && on ? 'Sequência de <b>' + s + (s === 1 ? ' dia' : ' dias') + '</b> · hoje já conta ✓'
-    : s ? '<b>' + s + (s === 1 ? ' dia' : ' dias') + '</b> seguidos · jogue hoje pra não perder' : 'Jogue hoje e comece sua sequência') + '</span></a>'; }
+  h.innerHTML = '<a href="#conquistas" class="' + (s && !on ? 'warn' : '') + '" aria-label="Sua sequência: ' + s + ' dias">' + pnzFlameHTML(s, on) + (s && on ? '<span>✓</span>' : s ? '<span>jogue hoje</span>' : '') + '</a>'; }
+// a Hoje cabe numa tela: a coluna vai do topo até a barra de abas, e a carta encolhe pra caber
+function fitHoje(){ const t = $('#hToday'); if (!t || $('#vHoje').hidden || !$('#game').hidden) return;
+  const nav = $('#nav').getBoundingClientRect().top, top = t.getBoundingClientRect().top + window.scrollY, vh = window.innerHeight;
+  t.style.height = Math.max(390, Math.floor(nav - top - 10)) + 'px'; t.style.marginBottom = Math.max(0, Math.ceil(vh - nav)) + 'px'; }
+window.addEventListener('resize', fitHoje);
+$('#hHowB').onclick = () => { $('#howm').hidden = false; }; $('#howX').onclick = () => $('#howm').hidden = true; $('#howm').addEventListener('click', ev => { if (ev.target.id === 'howm') $('#howm').hidden = true; });
 function renderHoje(){ const d = todayCard(), nx = nextCard(), hc = $('#hCard'), b = $('#hPlay'), tr = $('#hTrain');
-  $('#hHow').hidden = !!ST.user && !!ST.me && ST.me.copies.length > 0; tr.hidden = true; renderHStreak();
+  tr.hidden = true; renderHStreak(); requestAnimationFrame(fitHoje);
   if (!d){ const f = PAU_EPS[0]; $('#hEye').textContent = 'A primeira carta';
-    hc.innerHTML = '<span class="slot0" style="width:100%;aspect-ratio:864/1194"><b>Nº 001</b><small>sai ' + (relAt(f) ? when(relAt(f)) : 'em breve') + '</small></span>'; hc.onclick = null;
+    hc.innerHTML = '<span class="slot0"><b>Nº 001</b><small>sai ' + (relAt(f) ? when(relAt(f)) : 'em breve') + '</small></span>'; hc.onclick = null;
     $('#hDisc').innerHTML = ''; $('#hTitle').textContent = 'A Coleção 1 começa logo'; $('#hChips').innerHTML = '<span class="chip hot">1ª edição · tiragem limitada</span><span class="chip">' + PAU_EPS.length + ' cartas</span>';
     b.disabled = !!ST.user; b.textContent = ST.user ? 'SAI ' + (relAt(f) ? when(relAt(f)).toUpperCase() : 'EM BREVE') : 'CRIAR CONTA'; b.onclick = () => go('#criar');
     $('#hSub').textContent = ST.user ? 'Sua conta está pronta. Volte quando a carta sair: cada carta tem cópias limitadas.' : 'Crie sua conta agora pra estar pronto quando a primeira carta sair.';
@@ -111,19 +116,19 @@ function renderHoje(){ const d = todayCard(), nx = nextCard(), hc = $('#hCard'),
   hc.innerHTML = tile(d, {lock: !mine, holo: mine && mine.holo}); hc.onclick = () => openViewer(d, mine, mine ? ST.user.username : null);
   $('#hDisc').innerHTML = fst ? '<a class="disc" href="#u/' + encodeURIComponent(fst) + '"><img alt="" src="' + pnzAvatarURL(null, fst, 1) + '">Descoberta por <b>@' + esc(fst) + '</b></a>' : '';
   $('#hTitle').textContent = titleOf(d);
-  $('#hChips').innerHTML = '<span class="chip">' + gem(d.cat) + PAU_CNM[d.cat - 1] + '</span><span class="chip hot">' + (lc ? 'restam ' + lc + ' de ' + tir(d) : 'esgotada') + '</span><span class="chip">Nº ' + pauNum(d.num) + (set.num === 1 ? ' · 1ª edição' : '') + '</span>' +
+  $('#hChips').innerHTML = '<span class="chip">' + gem(d.cat) + PAU_CNM[d.cat - 1] + '</span><span class="chip hot">' + (lc ? 'restam ' + lc + ' de ' + tir(d) : 'esgotada') + '</span><span class="chip">Nº ' + pauNum(d.num) + '</span>' +
     (d.relampago && endAt(d) ? '<span class="chip zap">⚡ some em ' + left(endAt(d)) + '</span>' : d.tipo === 'evento' && endAt(d) ? '<span class="chip zap">🎄 até ' + dm(endAt(d) - 1) + '</span>' : d.tipo === 'especial' ? '<span class="chip zap">✨ especial</span>' : '');
   const trq = pauTimes(d).D.tricks; if (trq.length) $('#hChips').innerHTML += '<span class="chip">⚠️ ' + trq.map(pauTitleCase).join(' + ') + '</span>';
   const n = triesLeft();
   // o treino: não vale carta, não gasta tentativa, mas conta pra sequência (e existe todo dia, até sem carta nova)
-  if (ST.user){ tr.hidden = false; tr.textContent = myPlayed() && myStreak() ? 'Treinar (não gasta tentativa)' : 'Treinar · vale pra sua sequência 🔥'; tr.onclick = () => openGame(d, true); }
-  if (!ST.user){ b.disabled = false; b.textContent = 'TREINAR'; b.onclick = () => openGame(d, true); $('#hSub').innerHTML = 'Treine aqui sem conta. Pra pegar a carta de verdade, <a href="#criar">crie sua conta</a>: são 3 tentativas por dia e o seu nome vai impresso na carta.'; }
+  if (ST.user){ tr.hidden = false; tr.textContent = '🎯 Treinar'; tr.onclick = () => openGame(d, true); }
+  if (!ST.user){ b.disabled = false; b.textContent = 'TREINAR'; b.onclick = () => openGame(d, true); $('#hSub').innerHTML = 'Pra pegar a carta de verdade, <a href="#criar">crie sua conta</a>: 3 tentativas por dia e o seu nome impresso na carta.'; }
   else if (!lc && !mine){ b.disabled = true; b.textContent = 'ESGOTADA'; $('#hSub').textContent = 'Todas as ' + tir(d) + ' cópias já têm dono. Fica de olho na próxima.'; }
   else if (mine && mine.copy_no === 0){ b.disabled = true; b.textContent = 'CÓPIA DO CRIADOR'; $('#hSub').textContent = 'Essa é sua: cópia do criador, holográfica, 0 ms. Fora da tiragem: as ' + tir(d) + ' cópias ficam pros jogadores.'; }
   else if (!n){ b.disabled = true; b.textContent = 'VOLTE AMANHÃ'; $('#hSub').textContent = 'Suas tentativas de hoje acabaram. Amanhã tem mais 3.'; }
   else { b.disabled = false; b.textContent = mine ? 'MELHORAR MEU TEMPO' : 'FAZER O DESAFIO'; b.onclick = () => openGame(d);
     $('#hSub').textContent = mine ? 'Essa é sua: ' + (mine.copy_no === 0 ? 'cópia do criador' : 'cópia nº ' + pauNum(mine.copy_no)) + (mine.holo ? ', holográfica' : '') + '. Melhor tempo: ' + mine.best_ms + ' ms.' + (mine.holo ? '' : ' Errou por até 5 ms, ela vira holo.') : 'Toque na tela quando o item encostar na água. Erro de até ' + winOf(d) + ' ms e a carta é sua.'; }
-  $('#hNext').textContent = nx ? 'Próxima carta: ' + when(relAt(nx)) + ', junto com o vídeo no @pausanozero.' : 'Todas as cartas da Coleção ' + set.num + ' já saíram.'; }
+  $('#hNext').textContent = nx ? 'Próxima carta: ' + when(relAt(nx)) + '.' : 'Todas as cartas da Coleção ' + set.num + ' já saíram.'; }
 
 // ---------------------------------------------------------------- ÁLBUNS: a estante (uma linha por coleção)
 function renderAlbuns(){ const html = Object.entries(PAU_SETS).map(([id, st]) => { const cards = PAU_EPS.filter(e => e.set === id), own = cards.filter(myCopy), ho = own.filter(e => myCopy(e).holo).length;
