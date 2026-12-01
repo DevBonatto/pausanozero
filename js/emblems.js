@@ -1,7 +1,7 @@
 // ======================= PAUSA NO ZERO · emblemas, conquistas e o foguinho da sequência =======================
 // Os emblemas saem dos dados que o servidor já confere (cartas, holo, tempos, sequência, seguidores...): aqui só calcula e desenha.
 // Cada emblema tem uma raridade, igual às cartas (Comum → Mítica), com cor e animação próprias. O Founder é exclusivo do criador.
-const PNZ_TIERS = {1: 'Comum', 2: 'Incomum', 3: 'Rara', 4: 'Épica', 5: 'Lendária', 6: 'Mítica', F: 'Exclusivo'};
+const PNZ_TIERS = {1: 'Comum', 2: 'Incomum', 3: 'Raro', 4: 'Épico', 5: 'Lendário', 6: 'Mítico', F: 'Exclusivo'};   // (o emblema)
 const PNZ_PIONEIRO_ATE = Date.parse('2026-12-22T00:00:00-03:00');   // fim da Coleção 1
 const PNZ_GRUPOS = [['seq', 'Sequência 🔥'], ['cartas', 'Coleção'], ['mira', 'Precisão'], ['raras', 'Raridade'], ['esp', 'Especiais'], ['dedic', 'Dedicação'], ['social', 'Comunidade'], ['exc', 'Exclusivo']];
 
