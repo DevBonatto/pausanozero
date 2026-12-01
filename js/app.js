@@ -205,6 +205,8 @@ async function setMainEmb(id){ const p = ST.me; if (!p) return; const u = $('#eb
   const av = Object.assign({}, p.avatar || {}); av.t = id || 'none';
   const r = await API.saveProfile(p.bio || '', av, p.featured || []); if (u) u.disabled = false;
   if (!r || !r.ok){ toast(PNZ_ERR[r && r.erro] || PNZ_ERR.rede); return; }
+  // o servidor confere: emblema que a pessoa não tem não é salvo
+  if (id && r.emblema !== undefined && r.emblema !== id){ $('#embm').hidden = true; await loadMe(); toast('Não deu: esse emblema ainda não é seu.'); render(ST.view); return; }
   p.avatar = av; CACHE = {}; $('#embm').hidden = true; await loadMe(); toast(id ? 'Pronto: ' + pnzEmbById(id).nome + ' aparece do lado do seu nome.' : 'Pronto: nenhum emblema do lado do nome.'); render(ST.view); }
 $('#ebClose').onclick = () => $('#embm').hidden = true; $('#embm').addEventListener('click', ev => { if (ev.target.id === 'embm') $('#embm').hidden = true; });
 
