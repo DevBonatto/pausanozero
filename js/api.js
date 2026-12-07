@@ -16,7 +16,11 @@ const PNZ_ERR = {login: 'Entre na sua conta pra jogar.', indisponivel: 'Essa car
   usuario: 'Use de 3 a 15 letras minúsculas, números ou _.', usado: 'Esse nome não está disponível.', reservado: 'Esse nome não está disponível.'};
 
 function pnzLiveAPI(){
-  const sb = window.supabase.createClient(PNZ_CFG.supabaseUrl, PNZ_CFG.supabaseKey, {auth: {persistSession: true, autoRefreshToken: true}});
+  // toda chamada ao servidor tem limite de tempo: internet ruim vira "sem conexão" em vez de deixar a tela esperando pra sempre
+  const tfetch = (url, o = {}) => { const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 15000);
+    if (o.signal){ if (o.signal.aborted) ac.abort(); else o.signal.addEventListener('abort', () => ac.abort(), {once: true}); }
+    return fetch(url, Object.assign({}, o, {signal: ac.signal})).finally(() => clearTimeout(tm)); };
+  const sb = window.supabase.createClient(PNZ_CFG.supabaseUrl, PNZ_CFG.supabaseKey, {auth: {persistSession: true, autoRefreshToken: true}, global: {fetch: tfetch}});
   let me = null;   // {id, username}
   // compatibilidade: as cartas da Coleção 1 eram 'ep001' (e a secreta 'ban000') no banco; agora são 'ban001'... e a secreta 'ban022'. O site funciona com os dois enquanto o banco não for atualizado.
   let legacy = false;

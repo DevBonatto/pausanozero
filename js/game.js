@@ -359,7 +359,9 @@ function pauDrawCard(ep, T, snap){ const g = PX(), W = PAU_CW, H = PAU_CH, C = e
   g.save(); pRR(ax, ay, aw, ah, 20); g.clip(); g.drawImage(snap, 540 - sw/2, 1010 - sh/2, sw, sh, ax, ay, aw, ah); g.restore();
   pRR(ax, ay, aw, ah, 20); g.lineWidth = 8; g.strokeStyle = '#FFFFFF'; g.stroke();
   pRR(ax + 16, ay + ah - 56, 250, 40, 20); pFill('rgba(27,21,48,0.82)', 0); pTxt('QUADRO ' + pauNum(T.fi + 1) + ' DE ' + PAU_NF, ax + 141, ay + ah - 35, 25, '#FFFFFF', {w: '700', ls: 1});
-  g.save(); g.translate(ax + aw - 66, ay + 66); g.rotate(0.16); pStk(() => pEll(0, 0, 66, 66), PAU_GRN, 7, 6); pTxt('0 ms', 0, 4, 40, PAU_INK); g.restore();
+  // o selo: sem dono é o desafio (0 ms); com dono é o tempo que essa pessoa fez (verde quando cravou 0)
+  { const own = ep._ms != null && ep.tipo !== 'secreta', v = own ? Math.abs(Math.round(ep._ms)) : 0, st = v + ' ms';
+    g.save(); g.translate(ax + aw - 66, ay + 66); g.rotate(0.16); pStk(() => pEll(0, 0, 66, 66), v === 0 ? PAU_GRN : PAU_Y, 7, 6); pTxt(st, 0, 4, pFit(st, 40, 112), PAU_INK); g.restore(); }
   // a linha do tipo: "carta de reflexo · item" + o código
   pRR(46, 642, W - 92, 54, 27); pFill('#2A2045', 0); pLogoIcon(80, 669, 17);
   pTxt('CARTA DE REFLEXO · ' + ep.nome, 108, 670, pFit('CARTA DE REFLEXO · ' + ep.nome, 28, W - 330, '700'), '#FFFFFF', {al: 'left', w: '700', ls: 1});
@@ -374,7 +376,7 @@ function pauDrawCard(ep, T, snap){ const g = PX(), W = PAU_CW, H = PAU_CH, C = e
   // a frase da carta
   if (ep.frase) pTxt('"' + ep.frase + '"', W/2, 1024, pFit('"' + ep.frase + '"', 32, W - 120, '700'), '#E6E0FF', {w: '700'});
   g.fillStyle = 'rgba(255,255,255,0.14)'; g.fillRect(46, 1066, W - 92, 3);
-  pTxt('Nº ' + pauNum(ep.num) + (ep.tipo === 'secreta' ? '/' + pauNum(ep.num - 1) : ''), 52, 1106, 30, col.acc, {al: 'left'}); { const ft = ep._dono ? (ep._copia === 1 ? 'DESCOBERTA POR @' : ep._copia === 0 ? 'CÓPIA DO CRIADOR · @' : 'CÓPIA ' + pauNum(ep._copia || 1) + ' · @') + ep._dono : '@pausanozero'; pTxt(ft, W/2, 1106, pFit(ft, 26, 300, '700'), ep._dono ? PAU_Y : PAU_LIL, {w: '700'}); }
+  pTxt('Nº ' + pauNum(ep.num) + (ep.tipo === 'secreta' ? '/' + pauNum(ep.num - 1) : ''), 52, 1106, 30, col.acc, {al: 'left'}); { const ft = ep._dono ? (ep._copia === 1 ? 'DESCOBERTA POR @' : ep._copia === 0 ? 'CÓPIA 000 · CRIADOR · @' : 'CÓPIA ' + pauNum(ep._copia || 1) + ' · @') + ep._dono : '@pausanozero'; pTxt(ft, W/2, 1106, pFit(ft, 26, 300, '700'), ep._dono ? PAU_Y : PAU_LIL, {w: '700'}); }
   pTxt('COLEÇÃO ' + set.num + ' · ' + set.nome, W - 52, 1106, pFit('COLEÇÃO ' + set.num + ' · ' + set.nome, 26, 280, '700'), PAU_LIL, {al: 'right', w: '700'});
   // especial: o brilho holográfico por cima da carta inteira
   if (ep.tipo === 'especial' || ep.tipo === 'secreta' || ep._holo){ g.save(); card(); g.clip(); g.globalCompositeOperation = 'screen'; g.globalAlpha = 0.22; g.fillStyle = pGrad(0, H, [[0, '#FF3D7F'], [0.2, '#FFD21E'], [0.4, '#2EE86A'], [0.6, '#2EE8F0'], [0.8, '#7B3DFF'], [1, '#FF3D7F']], 0, W); g.fillRect(0, 0, W, H);

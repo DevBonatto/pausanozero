@@ -17,7 +17,7 @@ const tir = e => (ST.cat[e.id] || {}).tiragem || pauTiragem(e);
 const issued = e => (ST.cat[e.id] || {}).issued || 0;
 const copiesLeft = e => Math.max(0, tir(e) - issued(e));
 // cópia nº 000 = cópia do criador: fica fora da tiragem e não conta como "descoberta"
-const cpNo = c => c.copy_no === 0 ? 'CRIADOR' : '#' + pauNum(c.copy_no);
+const cpNo = c => '#' + pauNum(c.copy_no);   // a cópia do criador é a #000
 const winOf = e => WIN[e.cat - 1];
 const myCopy = e => ST.me && ST.me.copies ? ST.me.copies.find(c => c.card_id === e.id) || null : null;
 const playable = e => e.tipo !== 'secreta' && released(e) && !expired(e) && (copiesLeft(e) > 0 || !!myCopy(e));
@@ -26,8 +26,14 @@ const nextCard = () => PAU_EPS.filter(e => !released(e) && relAt(e) !== null).so
 const setOf = id => PAU_SETS[id] || {num: 1, nome: ''};
 const titleOf = e => 'Pause quando ' + (PAU_OBJ[e.obj] ? PAU_OBJ[e.obj].o : e.nome.toLowerCase()) + (e.plural ? ' caírem' : ' cair') + ' na privada';
 const thumb = e => 'cards/' + e.id + '.webp';
+const within = (pr, ms) => Promise.race([Promise.resolve(pr).catch(() => null), new Promise(r => setTimeout(() => r(null), ms))]);
+// as escolhas de emblema guardadas no boneco: t (do lado do nome), v (vitrine) e e (o que o perfil mostra)
+const embKeep = av => { const o = {}; ['t', 'v', 'e'].forEach(k => { if (av && av[k] !== undefined) o[k] = av[k]; }); return o; };
 const gem = C => { const [nm, c, c2] = PAU_CATS[C - 1]; return '<i class="gem" style="background:linear-gradient(135deg,#fff,' + c + ' 30%,' + c2 + ')"></i>'; };
-const tile = (e, o={}) => '<span class="tile' + (o.lock ? ' lock' : '') + (o.holo ? ' h' : '') + '"><img loading="lazy" decoding="async" src="' + thumb(e) + '" alt="' + (o.lock ? 'Carta ainda não conquistada' : 'Carta ' + esc(e.conq)) + '">' + (o.lock ? '<em>?</em>' : '') + '</span>';
+// a miniatura: a imagem pronta da carta; se a carta tem dono, o selo de "0 ms" é coberto pelo tempo que a pessoa fez (mesmo lugar e tamanho do desenho da carta)
+const tmsSVG = (e, ms) => { if (ms == null || e.tipo === 'secreta') return ''; const v = Math.abs(Math.round(ms)), t = v + ' ms', fs = t.length > 6 ? 32 : t.length > 5 ? 36 : 40;
+  return '<svg class="tms" viewBox="0 0 864 1194" aria-hidden="true"><g transform="translate(728 276) rotate(9.17)"><circle cx="3" cy="6" r="66" fill="rgba(14,8,32,.55)"/><circle r="66" fill="' + (v ? '#FFD21E' : '#2EE86A') + '" stroke="#1B1530" stroke-width="7"/><text y="4" text-anchor="middle" dominant-baseline="central" font-family="PNZ, Arial Narrow, Arial, sans-serif" font-weight="800" font-size="' + fs + '" fill="#1B1530">' + t + '</text></g></svg>'; };
+const tile = (e, o={}) => '<span class="tile' + (o.lock ? ' lock' : '') + (o.holo ? ' h' : '') + '"><img loading="lazy" decoding="async" src="' + thumb(e) + '" alt="' + (o.lock ? 'Carta ainda não conquistada' : 'Carta ' + esc(e.conq)) + (o.ms != null && !o.lock ? ', ' + Math.abs(Math.round(o.ms)) + ' ms' : '') + '">' + (o.lock ? '<em>?</em>' : tmsSVG(e, o.ms)) + '</span>';
 const avURL = p => pnzAvatarURL(p && p.avatar, p && p.username, p && p.level !== undefined ? p.level : pnzLevel((p && p.xp) || 0));
 // selo de verificado (o criador do jogo)
 const isCri = p => !!(p && (p.badge === 'criador' || (p.avatar && p.avatar.x === 'criador')));
@@ -122,7 +128,7 @@ function renderHoje(){ const d = todayCard(), nx = nextCard(), hc = $('#hCard'),
     $('#hNext').textContent = ''; $('#hEye').hidden = !!CD.at; return; }
   const mine = myCopy(d), lc = copiesLeft(d), set = setOf(d.set), fst = ST.firsts[d.id];
   $('#hEye').textContent = released(d) && Date.now() - relAt(d) < 864e5 ? 'Carta de hoje' : 'Última carta';
-  CD.at = nx ? relAt(nx) : null; hc.innerHTML = tile(d, {lock: !mine, holo: mine && mine.holo}) + cdHTML(CD.at, 'PRÓXIMA CARTA EM'); hc.onclick = () => openViewer(d, mine, mine ? ST.user.username : null);
+  CD.at = nx ? relAt(nx) : null; hc.innerHTML = tile(d, {lock: !mine, holo: mine && mine.holo, ms: mine ? mine.best_ms : null}) + cdHTML(CD.at, 'PRÓXIMA CARTA EM'); hc.onclick = () => openViewer(d, mine, mine ? ST.user.username : null);
   // "descoberta por" fica por cima da carta, embaixo (economiza espaço pra carta ficar maior)
   $('#hDisc').innerHTML = ''; if (fst){ hc.insertAdjacentHTML('beforeend', '<span class="disc ov" data-u="' + esc(fst) + '" role="link" tabindex="0"><img alt="" src="' + pnzAvatarURL(null, fst, 1) + '">Descoberta por <b>@' + esc(fst) + '</b></span>');
     const dv = hc.querySelector('.disc.ov'); dv.onclick = ev => { ev.stopPropagation(); go('#u/' + encodeURIComponent(fst)); }; }
@@ -135,10 +141,10 @@ function renderHoje(){ const d = todayCard(), nx = nextCard(), hc = $('#hCard'),
   if (ST.user){ tr.hidden = false; tr.textContent = '🎯 Treinar'; tr.onclick = () => openGame(d, true); }
   if (!ST.user){ b.disabled = false; b.textContent = 'TREINAR'; b.onclick = () => openGame(d, true); $('#hSub').innerHTML = 'Pra pegar a carta de verdade, <a href="#criar">crie sua conta</a>: 3 tentativas por dia e o seu nome impresso na carta.'; }
   else if (!lc && !mine){ b.disabled = true; b.textContent = 'ESGOTADA'; $('#hSub').textContent = 'Todas as ' + tir(d) + ' cópias já têm dono. Fica de olho na próxima.'; }
-  else if (mine && mine.copy_no === 0){ b.disabled = true; b.textContent = 'CÓPIA DO CRIADOR'; $('#hSub').textContent = 'Essa é sua: cópia do criador, holográfica, 0 ms. Fora da tiragem: as ' + tir(d) + ' cópias ficam pros jogadores.'; }
+  else if (mine && mine.copy_no === 0){ b.disabled = true; b.textContent = 'CÓPIA DO CRIADOR'; $('#hSub').textContent = 'Essa é sua: cópia nº 000, a do criador, holográfica, 0 ms. Fora da tiragem: as ' + tir(d) + ' cópias ficam pros jogadores.'; }
   else if (!n){ b.disabled = true; b.textContent = 'VOLTE AMANHÃ'; $('#hSub').textContent = 'Suas tentativas de hoje acabaram. Amanhã tem mais 3.'; }
   else { b.disabled = false; b.textContent = mine ? 'MELHORAR MEU TEMPO' : 'FAZER O DESAFIO'; b.onclick = () => openGame(d);
-    $('#hSub').textContent = mine ? 'Essa é sua: ' + (mine.copy_no === 0 ? 'cópia do criador' : 'cópia nº ' + pauNum(mine.copy_no)) + (mine.holo ? ', holográfica' : '') + '. Melhor tempo: ' + mine.best_ms + ' ms.' + (mine.holo ? '' : ' Errou por até 5 ms, ela vira holo.') : 'Toque na tela quando o item encostar na água. Erro de até ' + winOf(d) + ' ms e a carta é sua.'; }
+    $('#hSub').textContent = mine ? 'Essa é sua: cópia nº ' + pauNum(mine.copy_no) + (mine.copy_no === 0 ? ' (do criador)' : '') + (mine.holo ? ', holográfica' : '') + '. Melhor tempo: ' + mine.best_ms + ' ms.' + (mine.holo ? '' : ' Errou por até 5 ms, ela vira holo.') : 'Toque na tela quando o item encostar na água. Erro de até ' + winOf(d) + ' ms e a carta é sua.'; }
   $('#hNext').textContent = nx ? '' : 'Todas as cartas da Coleção ' + set.num + ' já saíram.'; $('#hEye').hidden = !!CD.at; }
 
 // ---------------------------------------------------------------- ÁLBUNS: a estante (uma linha por coleção)
@@ -158,7 +164,7 @@ async function openBinder(col, who){ const st = PAU_SETS[col]; if (!st){ go('#al
   const cards = PAU_EPS.filter(e => e.set === col).sort((a, b) => a.num - b.num).concat([SEC]), own = cards.filter(e => cps[e.id] && e.tipo !== 'secreta').length;
   $('#bTitle').innerHTML = (who ? '@' + esc(who) + ' · ' : '') + 'Coleção ' + st.num + ' · ' + esc(pauTitleCase(st.nome)) + '<small>' + own + ' de ' + (cards.length - 1) + ' cartas' + (cps[SEC.id] ? ' + a secreta' : '') + '</small>';
   const pocket = e => { const c = cps[e.id], r = released(e);
-    if (c) return '<div class="pocket"><button class="cardbtn" data-id="' + e.id + '">' + tile(e, {holo: c.holo || e.tipo === 'secreta'}) + '</button><span class="tag">' + cpNo(c) + (c.holo ? ' · HOLO' : '') + '</span></div>';
+    if (c) return '<div class="pocket"><button class="cardbtn" data-id="' + e.id + '">' + tile(e, {holo: c.holo || e.tipo === 'secreta', ms: c.best_ms}) + '</button><span class="tag">' + cpNo(c) + (c.holo ? ' · HOLO' : '') + '</span></div>';
     if (e.tipo === 'secreta') return '<div class="pocket"><span class="slot0 sec"><b>Nº ' + pauNum(e.num) + '</b><small>secreta<br>complete a coleção</small></span></div>';
     if (!r) return '<div class="pocket"><span class="slot0"><b>Nº ' + pauNum(e.num) + '</b><small>' + (relAt(e) ? 'sai ' + dm(relAt(e)) : 'em breve') + '</small></span></div>';
     if (expired(e)) return '<div class="pocket"><span class="slot0 gone"><b>Nº ' + pauNum(e.num) + '</b><small>' + (e.relampago ? 'relâmpago<br>' : 'evento<br>') + 'acabou</small></span></div>';
@@ -298,7 +304,7 @@ const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.
 function feedItem(r){ const e = E(r.card_id); if (!e) return ''; const first = r.copy_no === 1;
   return '<div class="item' + (first ? ' first' : '') + '"><a class="ilink" href="#u/' + encodeURIComponent(r.username) + '"><img class="av" alt="" src="' + pnzAvatarURL(r.avatar, r.username, 99) + '"><span class="tx">' + nameRow(r) +
     (first ? '<b style="color:var(--yellow)">descobriu</b>' : 'pegou a cópia ' + pauNum(r.copy_no) + ' de') + ' <b>' + esc(pauTitleCase(e.conq)) + '</b>' + (r.holo ? ' <i class="holo">HOLO</i>' : '') +
-    '<small>' + gem(e.cat) + PAU_CNM[e.cat - 1] + (r.best_ms != null ? ' · ' + r.best_ms + ' ms' : '') + ' · ' + ago(r.created_at) + '</small></span></a><span class="th">' + tile(e, {holo: r.holo}) + '</span>' +
+    '<small>' + gem(e.cat) + PAU_CNM[e.cat - 1] + (r.best_ms != null ? ' · ' + r.best_ms + ' ms' : '') + ' · ' + ago(r.created_at) + '</small></span></a><span class="th">' + tile(e, {holo: r.holo, ms: r.best_ms}) + '</span>' +
     (r.copy_id != null ? '<button class="like" data-id="' + r.copy_id + '" aria-pressed="' + !!r.liked + '" aria-label="Curtir">' + HEART + '<span>' + (r.likes || 0) + '</span></button>' : '') + '</div>'; }
 async function renderComu(){ const L = $('#cList'); [['#cSeg', 'seg'], ['#cFeed', 'feed'], ['#cRank', 'rank']].forEach(([id, k]) => $(id).setAttribute('aria-selected', ST.feedTab === k));
   const key = ST.feedTab + (ST.user ? ':' + ST.user.username : ''), tab = ST.feedTab;
@@ -359,7 +365,7 @@ async function renderPerfil(){ const own = !ST.other || (ST.user && ST.other ===
   const cs = p.copies, normal = cs.filter(c => E(c.card_id) && E(c.card_id).tipo !== 'secreta'), bests = normal.map(c => c.best_ms);
   $('#sCards').textContent = cs.length; $('#sHolo').textContent = cs.filter(c => c.holo).length; $('#sBest').textContent = bests.length ? Math.min(...bests) : '—';
   const byId = {}; cs.forEach(c => byId[c.card_id] = c); const feat = (p.featured || []).filter(id => byId[id] && E(id)).slice(0, 3);
-  $('#pFeat').innerHTML = [0, 1, 2].map(i => feat[i] ? '<button class="cardbtn" data-id="' + feat[i] + '">' + tile(E(feat[i]), {holo: byId[feat[i]].holo}) + '</button>' : (own ? '<button class="ph phb" type="button">' + (normal.length ? '<b>+</b>Toque pra<br>escolher' : 'Sua carta<br>aparece aqui') + '</button>' : '<span class="ph">—</span>')).join('');
+  $('#pFeat').innerHTML = [0, 1, 2].map(i => feat[i] ? '<button class="cardbtn" data-id="' + feat[i] + '">' + tile(E(feat[i]), {holo: byId[feat[i]].holo, ms: byId[feat[i]].best_ms}) + '</button>' : (own ? '<button class="ph phb" type="button">' + (normal.length ? '<b>+</b>Toque pra<br>escolher' : 'Sua carta<br>aparece aqui') + '</button>' : '<span class="ph">—</span>')).join('');
   $('#pFeat').querySelectorAll('.cardbtn').forEach(b => b.onclick = () => openViewer(E(b.dataset.id), byId[b.dataset.id], p.username));
   $('#pFeat').querySelectorAll('.phb').forEach(b => b.onclick = () => { if (!normal.length){ toast('Quando você pegar cartas, escolhe aqui as 3 favoritas pra mostrar no perfil.', 4000); return; } openEdit(); setTimeout(() => { const f = $('#ePick'); if (f) f.closest('.field').scrollIntoView({behavior: 'smooth', block: 'center'}); }, 60); });
   if (own) privRender(); renderInv(); }
@@ -381,7 +387,7 @@ function renderInv(){ const p = SHOWN; if (!p) return; document.querySelectorAll
   let cs = p.copies.filter(c => E(c.card_id)); if (ST.invF === 'holo') cs = cs.filter(c => c.holo); else if (ST.invF === 'raras') cs = cs.filter(c => E(c.card_id).cat >= 3); else if (ST.invF === 'desc') cs = cs.filter(c => c.copy_no === 1);
   cs.sort((a, b) => E(b.card_id).cat - E(a.card_id).cat || E(a.card_id).num - E(b.card_id).num);
   const own = ST.user && p.username === ST.user.username;
-  $('#pInv').innerHTML = cs.length ? cs.map(c => { const e = E(c.card_id); return '<button class="cardbtn" data-id="' + e.id + '">' + tile(e, {holo: c.holo || e.tipo === 'secreta'}) + '<span class="cap">Nº ' + pauNum(e.num) + ' · ' + cpNo(c) + '</span></button>'; }).join('')
+  $('#pInv').innerHTML = cs.length ? cs.map(c => { const e = E(c.card_id); return '<button class="cardbtn" data-id="' + e.id + '">' + tile(e, {holo: c.holo || e.tipo === 'secreta', ms: c.best_ms}) + '<span class="cap">Nº ' + pauNum(e.num) + ' · ' + cpNo(c) + '</span></button>'; }).join('')
     : '<p class="empty" style="grid-column:1/-1">' + (p.copies.length ? 'Nenhuma carta com esse filtro.' : own ? 'Seu inventário está vazio. A carta de hoje está esperando você na aba Hoje.' : 'Ainda sem cartas.') + '</p>';
   const byId = {}; p.copies.forEach(c => byId[c.card_id] = c);
   $('#pInv').querySelectorAll('.cardbtn').forEach(b => b.onclick = () => openViewer(E(b.dataset.id), byId[b.dataset.id], p.username)); }
@@ -408,7 +414,7 @@ function edRender(){ const p = ST.me, L = p.level, cri = isCri(p);
   $('#eOpts').querySelectorAll('.opt:not(:disabled)').forEach(b => b.onclick = () => { ED.cfg[pt.k] = +b.dataset.i; edRender(); });
   $('#eBioN').textContent = $('#eBio').value.length + '/160';
   const own = p.copies.filter(c => E(c.card_id)).sort((a, b) => E(b.card_id).cat - E(a.card_id).cat || E(a.card_id).num - E(b.card_id).num);
-  $('#ePick').innerHTML = own.length ? own.map(c => '<button data-id="' + c.card_id + '" aria-pressed="' + ED.feat.includes(c.card_id) + '" aria-label="' + esc(E(c.card_id).conq) + '">' + tile(E(c.card_id), {holo: c.holo}) + '</button>').join('') : '';
+  $('#ePick').innerHTML = own.length ? own.map(c => '<button data-id="' + c.card_id + '" aria-pressed="' + ED.feat.includes(c.card_id) + '" aria-label="' + esc(E(c.card_id).conq) + '">' + tile(E(c.card_id), {holo: c.holo, ms: c.best_ms}) + '</button>').join('') : '';
   $('#ePick').hidden = !own.length; $('#ePickMsg').textContent = own.length ? 'Toque pra escolher até 3. Elas aparecem no topo do seu perfil.' : 'Você ainda não tem cartas. Quando pegar a primeira, ela aparece aqui pra você escolher.';
   $('#eFeatN').textContent = ED.feat.length + '/3';
   $('#ePick').querySelectorAll('button').forEach(b => b.onclick = () => { const id = b.dataset.id; if (ED.feat.includes(id)) ED.feat = ED.feat.filter(x => x !== id); else if (ED.feat.length < 3) ED.feat.push(id); else { toast('Máximo de 3 destaques.'); return; } edRender(); }); }
@@ -435,7 +441,7 @@ $('#cUserGo').onclick = async () => { const p = ST.me, b = $('#cUserGo'), n = $(
     $('#cUserMsg').innerHTML = 'Virar <b>@' + esc(n) + '</b>? Seu link passa a ser pausanozero.com.br/' + esc(n) + ' e a próxima troca só daqui a 30 dias. Toque em <b>Confirmar</b>.'; return; }
   b.disabled = true; const old = p.username;
   // o boneco padrão nasce do nome: antes de trocar, guarda o boneco de hoje pra ele não mudar
-  const av = p.avatar || {}; if (av.x !== 'criador' && ['c', 'o', 'b', 'h', 's', 'f'].some(k => !Number.isInteger(av[k]))) await API.saveProfile(p.bio || '', Object.assign(pnzAvatarAllowed(pnzAvatarCfg(av, old), p.level || 1), av.t ? {t: av.t} : {}), p.featured || []);
+  const av = p.avatar || {}; if (av.x !== 'criador' && ['c', 'o', 'b', 'h', 's', 'f'].some(k => !Number.isInteger(av[k]))) await API.saveProfile(p.bio || '', Object.assign(pnzAvatarAllowed(pnzAvatarCfg(av, old), p.level || 1), embKeep(av)), p.featured || []);
   const r = await API.rename(n); b.disabled = false;
   if (!r || r.erro){ ACC.confirm = null; b.textContent = 'Trocar'; accMsg('#cUserMsg', r && r.erro === 'cedo' ? 'Você já trocou este mês. A próxima troca libera em ' + ddmm(r.libera) + '.' : (PNZ_ERR[r && r.erro] || PNZ_ERR.rede), 'bad'); return; }
   if (ST.user) ST.user.username = r.username; CACHE = {}; await loadMe(); acctRender(); renderWho(); toast('Pronto! Agora você é @' + r.username + '.');
@@ -449,7 +455,7 @@ $('#cMailGo').onclick = async () => { const b = $('#cMailGo'), em = $('#cMail').
   accMsg('#cMailMsg', 'Quase lá: mandamos um link pro e-mail novo (e um aviso pro atual). A troca vale quando você abrir o link.', 'good'); };
 $('#eClose').onclick = () => $('#edit').hidden = true; $('#edit').addEventListener('click', ev => { if (ev.target.id === 'edit') $('#edit').hidden = true; });
 $('#eSave').onclick = async () => { const b = $('#eSave'); b.disabled = true; $('#eMsg').textContent = '';
-  const t0 = ST.me && ST.me.avatar && ST.me.avatar.t; const r = await API.saveProfile($('#eBio').value.trim().slice(0, 160), Object.assign({}, ED.cfg, t0 ? {t: t0} : {}), ED.feat); b.disabled = false;
+  const r = await API.saveProfile($('#eBio').value.trim().slice(0, 160), Object.assign({}, ED.cfg, embKeep(ST.me && ST.me.avatar)), ED.feat); b.disabled = false;
   if (r && r.ok){ $('#edit').hidden = true; await loadMe(); toast('Perfil salvo.'); renderWho(); renderPerfil(); } else $('#eMsg').textContent = PNZ_ERR[r && r.erro] || PNZ_ERR.rede; };
 
 // ---------------------------------------------------------------- entrar / criar conta / nova senha
@@ -493,13 +499,13 @@ function cardBack(e, c, owner){ const cv = document.createElement('canvas'); cv.
   rows.forEach(([a, b], i) => { const y = 580 + i*66; g.fillStyle = 'rgba(255,255,255,0.06)'; if (i % 2 === 0) g.fillRect(60, y - 30, W - 120, 60); pTxt(a, 90, y, 28, PAU_LIL, {al: 'left', w: '700', ls: 2}); pTxt(b, W - 90, y, pFit(b, 34, 400), '#FFFFFF', {al: 'right'}); });
   pTxt('COLEÇÃO ' + st.num + ' · ' + st.nome, W/2, H - 70, 28, PAU_LIL, {w: '700', ls: 3});
   G = keep; return cv; }
-const withOwner = (e, c, owner) => c ? Object.assign({}, e, {_holo: !!c.holo && e.tipo !== 'secreta', _dono: owner, _copia: c.copy_no}) : e;
+const withOwner = (e, c, owner) => c ? Object.assign({}, e, {_holo: !!c.holo && e.tipo !== 'secreta', _dono: owner, _copia: c.copy_no, _ms: c.best_ms}) : e;
 let VW = null;
 function openViewer(e, c, owner){ if (!e || (!c && !released(e))) return; const v = $('#viewer'), mine = !!(c && ST.user && owner === ST.user.username);
   $('#vFront').src = pauCardImage(withOwner(e, c, owner), 0.8).toDataURL('image/png'); $('#vFront').alt = c ? 'Carta ' + e.conq : 'Carta ainda não conquistada';
   $('#vBack').src = c ? cardBack(e, c, owner).toDataURL('image/png') : ''; $('#card3d').classList.toggle('locked', !c); $('#card3d').classList.toggle('holo', !!(c && (c.holo || e.tipo === 'especial' || e.tipo === 'secreta')));
   $('#vTitle').textContent = c ? e.conq : 'Nº ' + pauNum(e.num) + ' · ???';
-  $('#vSub').textContent = c ? (owner && !mine ? '@' + owner + ' · ' : '') + (c.holo && e.tipo !== 'secreta' ? 'holográfica · ' : '') + (c.copy_no === 0 ? 'cópia do criador, fora da tiragem' : 'cópia nº ' + pauNum(c.copy_no) + ' de ' + (expired(e) ? issued(e) : tir(e))) + ' · toque pra virar'
+  $('#vSub').textContent = c ? (owner && !mine ? '@' + owner + ' · ' : '') + (c.holo && e.tipo !== 'secreta' ? 'holográfica · ' : '') + (c.copy_no === 0 ? 'cópia nº 000, do criador, fora da tiragem' : 'cópia nº ' + pauNum(c.copy_no) + ' de ' + (expired(e) ? issued(e) : tir(e))) + ' · toque pra virar'
     : expired(e) ? 'O tempo dessa carta acabou: só ' + issued(e) + ' cópias existem.' : !copiesLeft(e) ? 'Todas as cópias já têm dono.' : 'Você ainda não tem essa carta. Restam ' + copiesLeft(e) + ' cópias.';
   const canPlay = playable(e) && (!c || (mine && c.copy_no !== 0)), b = $('#vPlay'); b.hidden = !canPlay; b.textContent = !ST.user ? 'TREINAR' : mine ? 'MELHORAR MEU TEMPO' : 'FAZER O DESAFIO';
   b.onclick = () => { closeViewer(); openGame(e, !ST.user); };
@@ -526,14 +532,20 @@ async function shareCard(e, c, say){ const cv = document.createElement('canvas')
 
 // ---------------------------------------------------------------- O DESAFIO: uma queda por tentativa; o servidor confere e entrega a cópia
 const cv = $('#cv'), gx = cv.getContext('2d');
-let run = null, rig = null, base = 0;
-const clock = () => rig ? rig.ctx.currentTime : performance.now()/1000;
+let run = null, rig = null, base = 0, actx = null, aw = null, GK = 1;
+const clock = () => actx ? actx.currentTime : performance.now()/1000;
+function clockGuard(){ if (!actx) return; const ct = actx.currentTime, pt = performance.now();
+  if (ct !== aw.ct){ aw.ct = ct; aw.pt = pt; return; }
+  if (pt - aw.pt > 250 || actx.state !== 'running'){ const r0 = aw.ct - base + (pt - aw.pt)/1000; actx = null; rigEnd(rig); rig = null; base = pt/1000 - r0; } }
+// a tela do jogo desenha no tamanho que o celular mostra (no máximo 1080 de largura): celular mais simples desenha menos e não engasga
+function gameScale(){ const w = cv.getBoundingClientRect().width || 0, d = Math.min(window.devicePixelRatio || 1, 3), k = w ? Math.max(0.5, Math.min(1, Math.round(w*d/1080*20)/20)) : 1;
+  if (k !== GK || cv.width !== Math.round(1080*k)){ GK = k; cv.width = Math.round(1080*k); cv.height = Math.round(1920*k); } }
 var PAU_NOCLIP = false;
-function frame(u){ const ep = run.ep, T = run.T; G = gx; G.setTransform(1, 0, 0, 1, 0, 0); PAU_NOCLIP = true; G.save(); G.translate(540, 960); G.scale(1.3, 1.3); G.translate(-540, -920); pauDrawScene(u, ep, T); G.restore(); PAU_NOCLIP = false;
+function frame(u){ const ep = run.ep, T = run.T; G = gx; G.setTransform(GK, 0, 0, GK, 0, 0); PAU_NOCLIP = true; G.save(); G.translate(540, 960); G.scale(1.3, 1.3); G.translate(-540, -920); pauDrawScene(u, ep, T); G.restore(); PAU_NOCLIP = false;
   const vg = G.createRadialGradient(540, 960, 520, 540, 960, 1300); vg.addColorStop(0, 'rgba(20,14,38,0)'); vg.addColorStop(1, 'rgba(20,14,38,0.6)'); G.fillStyle = vg; G.fillRect(0, 0, CW, CH); }
 function openGame(ep, practice){ if (!ep) return; closeViewer(); closeBinder(); run = {ep, T: pauTimes(ep), state: 'ready', practice: !!practice || !ST.user, logged: !!ST.user};
   Object.values(VIEWS).forEach(id => $('#' + id).hidden = true); document.body.classList.add('playing'); $('#game').hidden = false; window.scrollTo(0, 0);
-  $('#gWin').textContent = 'ERRO MÁXIMO ±' + winOf(ep) + ' ms'; $('#gTag').innerHTML = gem(ep.cat) + 'Nº ' + pauNum(ep.num) + ' · ' + PAU_CNM[ep.cat - 1]; frame(0); ready(); }
+  $('#gWin').textContent = 'ERRO MÁXIMO ±' + winOf(ep) + ' ms'; $('#gTag').innerHTML = gem(ep.cat) + 'Nº ' + pauNum(ep.num) + ' · ' + PAU_CNM[ep.cat - 1]; gameScale(); frame(0); ready(); }
 function ready(){ if (run.practice){ $('#res').hidden = true; $('#count3').hidden = true; $('#gTries').textContent = 'TREINO'; $('#ghint').classList.remove('on'); $('#ready').hidden = false; const trq = run.T.D.tricks;
     $('#rTitle').textContent = 'TREINO'; $('#rText').textContent = 'Toque na tela no instante em que o item encostar na água.' + (trq.length ? ' Cuidado: ' + trq.map(pauTitleCase).join(' + ').toLowerCase() + '.' : '') +
       (run.logged ? ' O treino não vale carta e não gasta tentativa, mas conta pra sua sequência 🔥.' : ' Isso é só um treino: pra valer a carta, crie sua conta.');
@@ -552,9 +564,10 @@ function countdown(k){ const el = $('#count3'); el.hidden = false; el.textConten
   if (k > 1) setTimeout(() => countdown(k - 1), 600); else setTimeout(() => { el.hidden = true; play(); }, 600); }
 function tick(k){ try { const R = rigNew(); if (!R) return; sTone(R, k === 1 ? 1320 : 880, R.ctx.currentTime + 0.01, 0.12, 0.08, 'square'); setTimeout(() => rigEnd(R), 600); } catch(e){} }
 function play(){ rigEnd(rig); rig = null; try { rig = rigNew(); if (rig && rig.ctx.state !== 'running'){ rigEnd(rig); rig = null; } } catch(e){ rig = null; }   // sem áudio liberado, o relógio do jogo usa o do navegador
+  actx = rig ? rig.ctx : null; aw = actx ? {ct: actx.currentTime, pt: performance.now()} : null;
   base = clock() + 0.05; if (rig) pauCycle(rig, run.ep, base); run.state = 'run'; $('#ghint').classList.add('on');
-  const loop = () => { if (!run || run.state !== 'run') return; const r = Math.max(0, clock() - base), u = Math.min(r, PAU_C - 0.001); if (r > run.T.Ti + 0.7){ finish(r, true); return; } frame(u); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
-async function finish(r, none){ if (!run || run.state !== 'run') return; run.state = 'done'; rigEnd(rig); rig = null; setTimeout(sndMediaOff, 2500);
+  const loop = () => { if (!run || run.state !== 'run') return; clockGuard(); const r = Math.max(0, clock() - base), u = Math.min(r, PAU_C - 0.001); if (r > run.T.Ti + 0.7){ finish(r, true); return; } frame(u); requestAnimationFrame(loop); }; requestAnimationFrame(loop); }
+async function finish(r, none){ if (!run || run.state !== 'run') return; run.state = 'done'; rigEnd(rig); rig = null; actx = null; setTimeout(sndMediaOff, 2500); const rd = run.k = (run.k || 0) + 1; run.res = null;
   const ep = run.ep, T = run.T, u = Math.min(r, PAU_C - 0.001), ms = Math.round((u - T.Ti)*1000), lvl0 = ST.me ? ST.me.level : 1;
   frame(u); $('#ghint').classList.remove('on');
   // mostra o tempo na hora; o servidor confere e responde se a cópia é sua
@@ -567,19 +580,21 @@ async function finish(r, none){ if (!run || run.state !== 'run') return; run.sta
     const said = won ? (run.logged ? 'Cravou! No desafio valendo, essa carta seria sua.' : 'Se fosse pra valer, essa carta seria sua!') : none ? 'O item caiu e você não tocou.' : 'Pra ganhar, o erro tem que ser de até ' + w + ' ms.';
     if (!run.logged){ $('#rText2').textContent = said + ' Crie sua conta pra pegar a carta de verdade, com o seu nome impresso.'; $('#rJoin').hidden = false; $('#rAgain').hidden = false; $('#rHome').hidden = false; return; }
     // treino de quem tem conta: conta pra sequência (o servidor sobe 1 no primeiro jogo do dia)
-    const me0 = run; let note = ''; const t = await API.practice();
-    if (t && !t.erro){ await loadMe(); renderWho();
+    const me0 = run; let note = ''; $('#rText2').textContent = said; $('#rAgain').hidden = false; $('#rHome').hidden = false;
+    const t = await within(API.practice(), 12000);
+    if (t && !t.erro){ await within(loadMe(), 8000); renderWho();
       note = t.first ? '🔥 Sequência: ' + t.streak + (t.streak === 1 ? ' dia!' : ' dias!') + (t.shield_used ? ' Seu escudo 🧊 cobriu o dia que faltou.' : '') + (t.shield_got ? ' Ganhou um escudo 🧊!' : '') + (t.bonus ? ' E hoje você tem +1 tentativa.' : '') : 'Sua sequência de hoje já está garantida 🔥.';
-      if (t.first) $('#rXp').innerHTML = '<span class="chip ok">+10 XP</span><span class="chip">' + pnzFlameHTML(t.streak, true) + '</span>'; }
-    if (run !== me0) return;
+      if (t.first && run === me0 && run.k === rd) $('#rXp').innerHTML = '<span class="chip ok">+10 XP</span><span class="chip">' + pnzFlameHTML(t.streak, true) + '</span>'; }
+    if (run !== me0 || run.k !== rd) return;
     $('#rText2').textContent = said + (note ? ' ' + note : ''); $('#rAgain').hidden = false; $('#rHome').hidden = false; return; }
-  const res = await API.finish(run.att, none ? 5000 : ms); run.res = res;
+  const me1 = run, slow = setTimeout(() => { if (run === me1 && !run.res) $('#rHome').hidden = false; }, 7000);
+  const res = await within(API.finish(run.att, none ? 5000 : ms), 20000); clearTimeout(slow); if (run !== me1) return; run.res = res;
   if (!res || res.erro){ $('#rLab').textContent = 'SEM CONEXÃO'; $('#rLab').style.color = 'var(--pink)'; $('#rText2').textContent = 'Não deu pra confirmar com o servidor. Confira seu álbum daqui a pouco.'; $('#rHome').hidden = false; shake(); return; }
   const won = res.won, w = winOf(ep), [lab, col] = none ? ['PASSOU!', 'var(--pink)'] : won ? [res.first_holo ? 'HOLO!' : 'CRAVOU!', 'var(--mint)'] : res.sold_out ? ['ESGOTOU', 'var(--pink)'] : pauVerdict(ms);
   $('#rMs').style.color = won ? 'var(--mint)' : col; $('#rLab').textContent = lab; $('#rLab').style.color = won ? 'var(--mint)' : col;
   if (won){ const c = {copy_no: res.copy_no, holo: res.holo, best_ms: res.best_ms, at: new Date().toISOString()}; $('#rCard').innerHTML = '<button class="cardbtn" aria-label="Ver a carta"><img alt="Carta ' + esc(ep.conq) + '" src="' + pauCardImage(withOwner(ep, c, ST.user.username), 0.5).toDataURL('image/png') + '"></button>';
     $('#rCard').hidden = false; $('#rCard button').onclick = () => openViewer(ep, c, ST.user.username); }
-  await Promise.all([loadMe(), loadCatalog().catch(() => {})]); const n = triesLeft();
+  await within(Promise.all([loadMe(), loadCatalog().catch(() => {})]), 8000); if (run !== me1) return; const n = triesLeft();
   $('#rText2').textContent = won ? (res.new ? 'A carta é sua! Cópia nº ' + pauNum(res.copy_no) + ' de ' + res.tiragem + ', guardada no seu álbum.' + (res.copy_no === 1 ? ' Você foi o primeiro: o seu nome fica como "descoberta por" nessa carta.' : '') : 'Você já tem essa carta. Seu melhor tempo: ' + res.best_ms + ' ms.') + (res.first_holo ? (res.new ? ' E saiu HOLOGRÁFICA!' : ' Ela virou HOLOGRÁFICA!') : '') + (res.secret ? ' E você completou a coleção: ganhou a carta secreta Nº ' + pauNum(SEC.num) + '!' : '')
     : (res.sold_out ? 'Você acertou, mas as cópias dessa carta acabaram agora. ' : none ? 'O item caiu e você não tocou. ' : 'Pra ganhar, o erro tem que ser de até ' + w + ' ms. ') + (n ? 'Restam ' + n + (n === 1 ? ' tentativa' : ' tentativas') + ' hoje.' : 'Suas tentativas de hoje acabaram.');
   $('#rXp').innerHTML = '<span class="chip ok">+' + res.xp_gain + ' XP</span>' + (res.level > lvl0 ? '<span class="chip hot">NÍVEL ' + res.level + '!</span>' : '');
